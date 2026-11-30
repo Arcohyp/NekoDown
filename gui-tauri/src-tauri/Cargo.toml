@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "nekodown-gui"
 version = "3.5.0"
 description = "NekoDown GUI - Cloudreve share downloader optimised for NekoGAL"
