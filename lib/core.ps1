@@ -420,6 +420,17 @@ function Start-FileDownload {
     $tempPath = Join-Path $outDir $tempFileName
     $aria2CtrlFile = Join-Path $outDir ($tempFileName + ".aria2")
 
+    # aria2 hard-limits per-server connections to 1-16; anything above 16 makes
+    # aria2c exit immediately with "Invalid max-connection-per-server value".
+    # Config exposes 1-64 (total sockets), so clamp here and keep -s as the
+    # effective split count.
+    $MAX_CONN_PER_SERVER = 16
+    if ($conn -lt 1) { $conn = 1 }
+    if ($conn -gt $MAX_CONN_PER_SERVER) {
+        Write-Info "Connection count $conn exceeds aria2 per-server limit; using $MAX_CONN_PER_SERVER"
+        $conn = $MAX_CONN_PER_SERVER
+    }
+
     $logName = [Guid]::NewGuid().ToString("N") + ".aria2.log"
     $relativeLog = "temp\$logName"
     $ariaLog = Join-Path $script:BaseDir $relativeLog
@@ -448,7 +459,10 @@ function Start-FileDownload {
         "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
         "--header=Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
         "--header=Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
-        "--header=Accept-Encoding: gzip, deflate, br",
+        # NOTE: deliberately no Accept-Encoding header. aria2 never decompresses
+        # response bodies, so if a CDN honoured gzip/br the bytes on disk would
+        # not match the declared file size and every download would fail the
+        # size check. Identity encoding is the only safe default for binaries.
         "--header=DNT: 1",
         "--check-certificate=true",
         "--async-dns=false",
@@ -495,11 +509,18 @@ function Start-FileDownload {
     $stdErr = [System.Text.StringBuilder]::new()
     $outHandler = { $stdOut.AppendLine($EventArgs.Data) | Out-Null }
     $errHandler = { $stdErr.AppendLine($EventArgs.Data) | Out-Null }
-    Register-ObjectEvent -InputObject $process -EventName OutputDataReceived -Action $outHandler | Out-Null
-    Register-ObjectEvent -InputObject $process -EventName ErrorDataReceived -Action $errHandler | Out-Null
+    $outSub = Register-ObjectEvent -InputObject $process -EventName OutputDataReceived -Action $outHandler
+    $errSub = Register-ObjectEvent -InputObject $process -EventName ErrorDataReceived -Action $errHandler
 
-    $startTime = Get-Date
     $startSize = if (Test-Path $tempPath) { (Get-Item $tempPath -ErrorAction SilentlyContinue).Length } else { 0 }
+
+    # Sliding-window speed: average session speed keeps dropping as a download
+    # ages, so a stalled transfer still reports a healthy number. Sample the
+    # file size over a short window instead and smooth it exponentially.
+    $sampleTime = Get-Date
+    $sampleSize = $startSize
+    $smoothedSpeed = 0.0
+    $SPEED_WINDOW_SEC = 1.5
 
     [void]$process.Start()
     $process.BeginOutputReadLine()
@@ -519,10 +540,18 @@ function Start-FileDownload {
             try {
                 $currentSize = (Get-Item $tempPath -ErrorAction SilentlyContinue).Length
                 if ($currentSize -gt 0) {
-                    $elapsed = ((Get-Date) - $startTime).TotalSeconds
-                    if ($elapsed -gt 0) {
-                        $sessionBytes = [math]::Max(0, $currentSize - $startSize)
-                        $speed = [long]($sessionBytes / $elapsed)
+                    $now = Get-Date
+                    $windowSec = ($now - $sampleTime).TotalSeconds
+                    if ($windowSec -ge $SPEED_WINDOW_SEC) {
+                        $windowBytes = [math]::Max(0, $currentSize - $sampleSize)
+                        $instant = $windowBytes / $windowSec
+                        # Smooth so the 64 MB disk cache flushing in bursts
+                        # doesn't turn the sparkline into a sawtooth.
+                        if ($smoothedSpeed -eq 0.0) { $smoothedSpeed = $instant }
+                        else { $smoothedSpeed = ($smoothedSpeed * 0.35) + ($instant * 0.65) }
+                        $speed = [long]$smoothedSpeed
+                        $sampleTime = $now
+                        $sampleSize = $currentSize
                         if ($OnProgress) {
                             & $OnProgress @{ Current = $currentSize; Total = $fileSize; Speed = $speed; FileName = $fileName }
                         } else {
@@ -540,6 +569,13 @@ function Start-FileDownload {
     Start-Sleep -Milliseconds 300
     $script:ActiveDownloads = $script:ActiveDownloads | Where-Object { $_ -ne $process }
     if (-not $OnProgress) { Write-Host "" }
+
+    # Release the event subscriptions — otherwise every download leaks two
+    # registrations for the lifetime of the PowerShell process.
+    foreach ($sub in @($outSub, $errSub)) {
+        if ($sub) { Unregister-Event -SourceIdentifier $sub.Name -ErrorAction SilentlyContinue }
+    }
+    try { $process.Dispose() } catch {}
 
     $errorDetails = ""
     if (Test-Path $ariaLog) {

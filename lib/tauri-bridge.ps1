@@ -125,6 +125,23 @@ if ($Action -eq "download") {
     if ($Connections -le 0) { $Connections = $script:Config.defaultConnections }
     if (-not (Test-Path $OutputDir)) { New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null }
 
+    # The CLI runs this check in neko-down.ps1; the GUI path skipped it entirely,
+    # so a full disk surfaced only as an opaque aria2 failure part-way through.
+    if (-not (Test-DiskSpace -requiredBytes $FileSize -path $OutputDir)) {
+        $drive = $null
+        try { $drive = (Get-Item $OutputDir).PSDrive.Name } catch {}
+        $freeGB = $null
+        if ($drive) { try { $freeGB = [math]::Round((Get-PSDrive $drive).Free / 1GB, 2) } catch {} }
+        Emit-Json @{
+            event    = "error"
+            code     = "insufficient_space"
+            filePath = $FilePath
+            freeGB   = $freeGB
+            requiredBytes = $FileSize
+        }
+        exit 2
+    }
+
     $url = Get-DownloadUrl -fileUri $FilePath -domain $Domain
     if (-not $url) { Emit-Json @{ ok=$false; error="cannot_get_url" }; exit 1 }
 

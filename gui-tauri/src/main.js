@@ -18,6 +18,7 @@ const state = {
   cancelling: new Set(), // file paths pending cancellation
   lastProgressTime: new Map(), // filePath -> timestamp
   fileProgress: new Map(), // filePath -> { cur, total, speed } (latest progress event)
+  bridgeErrors: new Map(), // filePath -> structured error from the PS bridge
   stalledCheckInterval: null,
 };
 
@@ -591,6 +592,8 @@ async function startSingleDownload(file) {
   ps.removeAttribute("title");
   const retryBtn0 = li.querySelector(".btn-retry-file");
   if (retryBtn0) retryBtn0.classList.add("hidden");
+  // Drop any stale pre-flight error so a retry starts clean.
+  state.bridgeErrors.delete(file.path);
 
   try {
     const downloadId = await invoke("start_download", {
@@ -691,7 +694,17 @@ async function startSingleDownload(file) {
       status.className = "progress-status failed";
       status.textContent = t("failed_status");
       status.dataset.i18n = "failed_status";
-      const errMsg = result.error || (result.code ? `exit code ${result.code}` : t("unknown"));
+      const bridgeErr = state.bridgeErrors.get(file.path);
+      state.bridgeErrors.delete(file.path);
+      let errMsg;
+      if (bridgeErr && bridgeErr.code === "insufficient_space") {
+        const free = bridgeErr.freeGB != null ? String(bridgeErr.freeGB) : "?";
+        errMsg = t("insufficient_space_detail", free, fmtSize(bridgeErr.requiredBytes));
+        status.textContent = t("insufficient_space");
+        status.dataset.i18n = "insufficient_space";
+      } else {
+        errMsg = (bridgeErr && bridgeErr.code) || result.error || (result.code ? `exit code ${result.code}` : t("unknown"));
+      }
       status.title = errMsg;
       console.error("download failed", file.path, result);
       playFailSound();
@@ -990,6 +1003,13 @@ function updateOverallStats() {
 
 function onDownloadEvent(payload) {
   if (!payload || !payload.event) return;
+  if (payload.event === "error") {
+    // Structured pre-flight failures from the bridge (e.g. insufficient disk
+    // space) arrive before any progress event. Stash them so the failure
+    // branch can show a real reason instead of a bare exit code.
+    if (payload.filePath) state.bridgeErrors.set(payload.filePath, payload);
+    return;
+  }
   if (payload.event === "progress") {
     // Ignore progress for files that have been cancelled (per-file or global).
     if (state.cancelling.has(payload.filePath)) return;
@@ -1034,6 +1054,9 @@ function startStallDetection() {
   state.stalledCheckInterval = setInterval(() => {
     const now = Date.now();
     state.lastProgressTime.forEach((ts, path) => {
+      // One bad row must not abort the whole sweep — an exception here used to
+      // silently disable stall detection for every remaining file.
+      try {
       const row = state.progressByPath.get(path);
       if (!row) return;
       const ps = row.querySelector(".progress-status");
@@ -1051,7 +1074,10 @@ function startStallDetection() {
         // download (cancel-then-retry), so users don't have to discover
         // the ✕-then-retry dance themselves.
         ps.title = `${t("stalled_status")} · ↻ ${t("retry_file")}`;
-        if (li._file) wireRowRetry(li, li._file);
+        if (row._file) wireRowRetry(row, row._file);
+      }
+      } catch (err) {
+        console.error("[stall-detection] row scan failed:", path, err);
       }
     });
   }, 5000);
