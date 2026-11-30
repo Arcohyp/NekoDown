@@ -25,9 +25,11 @@ NekoDown provides both a native GUI and a command-line interface for downloading
 
 ### 🎨 Theme Preview
 
-| Neko Dark | Neko Light |
-|:---------:|:----------:|
-| ![Neko Dark](ui_theme_neko.png) | ![Neko Light](ui_theme_sakura.png) |
+Follows the official site's design language: a single `--tone-h` hue drives every neutral, with translucent glass panels over an ambient glow. First launch follows your OS light/dark preference; the palette button in the top-right switches manually and remembers your choice.
+
+| Dark | Light |
+|:---:|:---:|
+| ![Dark theme](ui_theme_dark_en.png) | ![Light theme](ui_theme_light_en.png) |
 
 ---
 
@@ -190,10 +192,35 @@ Yes. `Parse-ShareLink` auto-detects `https://pan.xxx.com/s/xxxxx` for any Cloudr
 
 See [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases).
 
+### v3.5.0 (2026-11-30)
+
+- 🎨 **New icon**: redrawn in NekoGAL's 2026 visual language — a squircle tile with a pink-gradient cat mark, replacing the previous near-copy of the official flat square icon. All 52 Tauri/Windows/Android/iOS icon files regenerated
+- ✨ **UI reskin**: aligned with the official design system; a single `--tone-h` hue drives every neutral, with translucent glass panels over an ambient glow, layered shadows and specular rim highlights for noticeably more depth
+- 🌗 **Themes renamed**: `neko`/`sakura` are now plain `dark`/`light`. First launch follows the OS preference; a manual switch is remembered (existing settings migrate automatically, nothing is lost)
+- 🚦 **Bounded download concurrency**: new `maxParallelDownloads` (default 3). Previously every selected file started at once — a 50-file share forked 100 processes (powershell + aria2c), causing multi-GB RSS and cold-start thrash
+- 🐛 **aria2 connection cap**: aria2 exits with an error above 16 connections per server; the value is now clamped to 1–16 (README and the settings panel were corrected to match)
+- 🐛 **Size-mismatch fix**: dropped the `Accept-Encoding: gzip, deflate, br` header — aria2 does not decompress response bodies, so the header caused downloads to fail on a size mismatch
+- 🛡️ **Filename sanitiser fix**: the full-width slashes `／＼` in `Sanitize-FileName` were parsed as GBK by Windows PowerShell 5.1 and became three hanzi, so full-width slashes were never filtered *and* valid Chinese filenames were mangled. Rewritten as `\uFF0F`/`\uFF3C` escapes, which are independent of file encoding
+- 💾 **GUI disk-space check**: previously only the CLI checked free space; the GUI download path now does too and reports a clear error instead of failing silently
+- 📈 **Instant speed readout**: was a whole-session average, badly wrong during ramp-up; now a sliding-window instantaneous value with exponential smoothing
+- 🩹 **Stall-detection crash fix**: the stalled check referenced a `li` variable that does not exist in that scope (only `row` does), throwing a ReferenceError that aborted the whole scan
+- 🧹 **Event leak fix**: finished download processes never called `Unregister-Event` / `Dispose()`, so long batch runs accumulated event subscriptions
+- 🧹 **Dead code removed**: dropped `setup_job_object` (40 lines, disabled by an lto + opt-level=s conflict) plus the unused `reqwest` and `windows` dependencies
+
+### v3.4.3 (2026-06-10)
+
+- ⏱️ **aria2 timeout protection**: added `--timeout=60` and `--connect-timeout=30` so a hung network cannot stall a download forever
+- ➕ **Append while downloading**: newly parsed links can be added to the running queue without waiting for it to finish
+- 🔔 **Stall detection**: warns "possibly stalled" after 30 s without a progress update
+- 🚪 **Exit hint**: the close dialog now notes that quitting terminates all in-flight downloads
+- 🎨 **Theme fix**: button hover colours adapted for both light and dark so text stays readable
+- 🐛 **Empty path fix**: builds a fallback when a Cloudreve file has no `path`, resolving the "parameter cannot be empty" error
+
 ### v3.4.2 (2026-06-07)
 
 - 🔒 **Removed auto-install updater**: replaced automatic download/install with a link to GitHub Releases, eliminating the RCE risk of executing unsigned EXEs
-- 🛡️ **Security hardening**: `Sanitize-FileName` now filters Unicode full-width slashes; Windows reserved-name checks now include `CLOCK$`/`COM0`/`LPT0`
+- 🛡️ **Security hardening**: `Sanitize-FileName` gained a full-width-slash filter; Windows reserved-name checks now include `CLOCK$`/`COM0`/`LPT0`
+  > Note: the full-width-slash filter added here did not actually work under Windows PowerShell 5.1 — the literal was misparsed as GBK. It was fixed in v3.5.0.
 
 > Earlier versions: [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases).
 

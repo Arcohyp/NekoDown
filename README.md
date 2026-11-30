@@ -25,9 +25,11 @@
 
 ### 🎨 主题预览
 
-| Neko Dark | Neko Light |
-|:---------:|:----------:|
-| ![Neko Dark](docs/ui_theme_neko.png) | ![Neko Light](docs/ui_theme_sakura.png) |
+跟随官网设计语言：`--tone-h` 单色相驱动，半透明玻璃面板 + 环境光晕背景。首次运行跟随系统深浅色偏好，也可点击右上角调色板手动切换（切换后会记住你的选择）。
+
+| 深色 | 浅色 |
+|:---:|:---:|
+| ![深色主题](docs/ui_theme_dark_zh.png) | ![浅色主题](docs/ui_theme_light_zh.png) |
 
 ---
 
@@ -186,10 +188,6 @@ NekoGAL 的 R2 存储有时对单一 IP 限速；脚本已配置浏览器级请�
 
 ---
 
-#### v3.5.0 (2026-11-30)
-
-- 🎨 **全新图标**：应用图标与 NekoGAL 官网 2026 新版视觉同步——浅粉白底 + 品牌粉 `#C93B76` 猫脸，全套 Tauri/Windows/Android/iOS 图标重新生成
-
 # 📝 更新日志
 
 详见 [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases)。
@@ -197,7 +195,18 @@ NekoGAL 的 R2 存储有时对单一 IP 限速；脚本已配置浏览器级请�
 
 ### v3.5.0 (2026-11-30)
 
-- 🎨 **全新图标**：应用图标与 NekoGAL 官网 2026 新版视觉同步——浅粉白底 + 品牌粉 `#C93B76` 猫脸，全套 Tauri/Windows/Android/iOS 图标重新生成
+- 🎨 **全新图标**：跟随 NekoGAL 2026 视觉语言重绘——圆角方形（squircle）底板 + 粉色渐变猫脸，替代原先近乎复刻官网的纯色方形图标，全套 52 个 Tauri/Windows/Android/iOS 图标重新生成
+- ✨ **界面换肤**：对齐官网设计系统，`--tone-h` 单色相驱动全部中性色；半透明玻璃面板 + 环境光晕背景 + 分层阴影与高光边缘，观感更通透、更有层次
+- 🌗 **主题重命名**：`neko`/`sakura` 改为直观的 `dark`/`light`，首次运行跟随系统深浅色偏好，手动切换后会记住选择（旧设置自动迁移，不会丢失）
+- 🚦 **下载并发上限**：新增 `maxParallelDownloads`（默认 3）。此前一次性对全部分选文件发起下载，50 个文件会同时 fork 100 个进程（powershell + aria2c），导致内存暴涨与冷启动卡顿
+- 🐛 **aria2 连接数修复**：超过 16 连接时 aria2 直接报错退出，现已收敛到 1–16（README 与设置面板上限同步修正）
+- 🐛 **下载体积不匹配修复**：移除 `Accept-Encoding: gzip, deflate, br` 请求头——aria2 不解压响应体，该头会导致 size mismatch 失败
+- 🛡️ **文件名过滤修复**：`Sanitize-FileName` 中的全角斜杠 `／＼` 被 Windows PowerShell 5.1 按 GBK 解析成三个汉字，导致全角斜杠从未被过滤、反而误伤正常中文文件名；改用 `\uFF0F`/`\uFF3C` 转义，与文件编码无关
+- 💾 **GUI 磁盘空间检查**：此前仅命令行版本检查可用空间，GUI 下载路径现已补齐，空间不足时给出明确提示而非静默失败
+- 📈 **速度显示改为瞬时值**：原为全会话平均速度，起步阶段严重失真；改为滑动窗口瞬时值 + 指数平滑
+- 🩹 **卡住检测崩溃修复**：stalled 检测引用了不存在的 `li` 变量（实际作用域只有 `row`），导致 ReferenceError 中断整轮扫描
+- 🧹 **资源泄漏修复**：下载进程结束未 `Unregister-Event` / `Dispose()`，长时间批量下载会累积事件订阅
+- 🧹 **移除死代码**：删除被 lto+opt-level=s 冲突而禁用的 `setup_job_object`（40 行）及零使用的 `reqwest`、`windows` 依赖
 
 ### v3.4.3 (2026-06-10)
 
@@ -212,6 +221,7 @@ NekoGAL 的 R2 存储有时对单一 IP 限速；脚本已配置浏览器级请�
 
 - 🔒 **移除自动更新**：关闭自动下载安装功能，改为提示用户前往 GitHub Releases 手动下载，消除未签名 EXE 执行的 RCE 风险
 - 🛡️ **安全加固**：`Sanitize-FileName` 增加 Unicode 全角斜杠过滤，Windows 保留名检查补全 `CLOCK$`/`COM0`/`LPT0`
+  > 说明：此处新增的全角斜杠过滤在 Windows PowerShell 5.1 下实际未生效（字面量被按 GBK 误解析），已在 v3.5.0 修复。
 
 ### v3.4.1 (2026-05-17)
 
