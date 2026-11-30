@@ -395,7 +395,11 @@ function Sanitize-FileName {
     foreach ($c in $invalid) { $name = $name.Replace([string]$c, "_") }
     # Prevent path traversal via relative path separators or dot sequences.
     # Also block Unicode full-width slashes that could bypass naive filters.
-    $name = $name -replace '[\\/／＼]', '_'
+    # Written as \uXXXX escapes on purpose: this file is UTF-8 without BOM and
+    # Windows PowerShell 5.1 parses .ps1 as ANSI/GBK, which silently turned the
+    # literal ／＼ into 锛忥技 — the slashes were never filtered and those three
+    # hanzi were mangled instead. Escapes survive any file encoding.
+    $name = $name -replace '[\\/\uFF0F\uFF3C]', '_'
     $name = $name -replace '\.{2,}', '_'
     $name = $name.TrimEnd(" .")
     # Windows reserved names (including COM0/LPT0 and CLOCK$).
