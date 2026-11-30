@@ -4,6 +4,53 @@ const { open } = window.__TAURI__.dialog || {};
 const { readText } = (window.__TAURI__.clipboardManager || {});
 const { sendNotification } = (window.__TAURI__.notification || {});
 
+// ---------------------------------------------------------------------------
+// Theme resolution.
+//
+// Themes are plain "light" / "dark", matching how the official site (and every
+// other app) names them. The old names "sakura" / "neko" are migrated on read,
+// so an existing install keeps its choice instead of silently resetting.
+//
+// This runs at module scope on purpose. CSP is `script-src 'self'`, so the
+// usual inline <head> bootstrap script is blocked outright; a deferred module
+// is evaluated before first paint, which achieves the same thing -- no flash of
+// the wrong theme on launch.
+// ---------------------------------------------------------------------------
+const THEME_KEY = "nekodown.theme";
+const THEME_LIGHT = "light";
+const THEME_DARK = "dark";
+// The site's own default is light, so that is the fallback when the OS gives no
+// signal at all (matchMedia unavailable).
+const LEGACY_THEME_MAP = { neko: THEME_DARK, sakura: THEME_LIGHT };
+
+const darkQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
+
+function resolveInitialTheme() {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved) {
+    if (saved === THEME_LIGHT || saved === THEME_DARK) return saved;
+    const migrated = LEGACY_THEME_MAP[saved];
+    if (migrated) {
+      localStorage.setItem(THEME_KEY, migrated);
+      return migrated;
+    }
+  }
+  // First run: follow the OS, like the site does.
+  return darkQuery?.matches ? THEME_DARK : THEME_LIGHT;
+}
+
+let activeTheme = resolveInitialTheme();
+document.body.dataset.theme = activeTheme;
+
+// Keep following the OS only while the user has not made an explicit choice, so
+// a system light/dark switch is honoured without overriding a deliberate pick.
+darkQuery?.addEventListener?.("change", (e) => {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === THEME_LIGHT || saved === THEME_DARK) return;
+  activeTheme = e.matches ? THEME_DARK : THEME_LIGHT;
+  document.body.dataset.theme = activeTheme;
+});
+
 // Each download = 1 powershell.exe + 1 aria2c.exe. Keep the in-flight count low
 // enough to avoid process/memory storms but high enough to saturate the link.
 const DEFAULT_MAX_PARALLEL = 3;
@@ -25,9 +72,12 @@ async function mapWithConcurrency(items, limit, worker) {
       }
     }
   }
-  const lanes = [];
-  for (let n = 0; n < Math.min(limit, items.length); n++) lanes.push(lane());
-  await Promise.all(lanes);
+  // Clamp here too: with limit<=0 no lane would ever spawn and every result
+  // slot would stay a hole, which reads as "fulfilled with undefined".
+  const lanes = Math.max(1, Math.min(Math.floor(limit) || 1, items.length));
+  const runners = [];
+  for (let n = 0; n < lanes; n++) runners.push(lane());
+  await Promise.all(runners);
   return results;
 }
 
@@ -137,7 +187,20 @@ function fireConfetti(x, y) {
   canvas.height = h * dpr;
   ctx.scale(dpr, dpr);
 
-  const colors = ["#39C5BB", "#E85298", "#ff7eb6", "#67e8f9", "#a3e635", "#fbbf24"];
+  // Pull the palette from the live theme so confetti matches whatever accent
+  // is active, instead of a hardcoded list that ignored the theme entirely.
+  // Read from <body>, not <html>: the theme attribute lives on body[data-theme],
+  // and :root only ever resolves to the light token set.
+  const cs = getComputedStyle(document.body);
+  const pick = (v, fb) => (cs.getPropertyValue(v).trim() || fb);
+  const colors = [
+    pick("--accent", "#ad4b6c"),
+    pick("--cat", "#c93b76"),
+    pick("--accent-text", "#e4b7c6"),
+    pick("--success", "#059669"),
+    pick("--warn", "#d97706"),
+    "#f4c0d1",
+  ];
   const particles = [];
   const originX = x ?? w / 2;
   const originY = y ?? h / 2;
@@ -271,8 +334,11 @@ function applyI18n() {
 }
 
 async function init() {
-  const savedTheme = localStorage.getItem("nekodown.theme");
-  if (savedTheme) document.body.dataset.theme = savedTheme;
+  // NOTE: the theme is already resolved at module scope (see resolveInitialTheme
+  // above), which is what makes it apply before first paint. Re-reading
+  // localStorage here would bypass the legacy neko/sakura migration and could
+  // write an unrecognised value straight back onto <body>, so do not restore it
+  // a second time.
 
   const i18nOk = await loadI18n();
   if (i18nOk) applyI18n();
@@ -474,12 +540,19 @@ async function checkForUpdate() {
   }
 }
 
-const THEMES = ["neko", "sakura"];
+const THEMES = [THEME_LIGHT, THEME_DARK];
 function cycleTheme() {
-  const cur = document.body.dataset.theme || "neko";
+  // Fall back to the resolved theme rather than a hardcoded name, so an
+  // unknown/legacy value in the DOM cannot strand the toggle off-cycle.
+  const cur = THEMES.includes(document.body.dataset.theme)
+    ? document.body.dataset.theme
+    : activeTheme;
   const next = THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length];
+  activeTheme = next;
   document.body.dataset.theme = next;
-  localStorage.setItem("nekodown.theme", next);
+  // Writing the choice is what makes it authoritative: from here on the OS
+  // preference no longer overrides it (see the matchMedia listener above).
+  localStorage.setItem(THEME_KEY, next);
   setStatus("theme_changed", null, next);
 }
 
@@ -1148,7 +1221,8 @@ function drawSparkline(canvas, data) {
   for (let i = 1; i < data.length; i++) {
     ctx.lineTo(i * step, cssH - (data[i] / max) * cssH);
   }
-  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#ff7eb6";
+  // Read from <body> so the active theme's accent is used (see fireConfetti).
+  const accent = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#ad4b6c";
   ctx.strokeStyle = accent;
   ctx.lineWidth = 1.5;
   ctx.lineJoin = "round";

@@ -7,17 +7,57 @@
     <title>NekoDown</title>
     <script type="module" src="/main.js" defer></script>
   </head>
-  <body data-theme="neko">
+  <body data-theme="light">
+    <!-- Inline SVG sprite: NekoGAL cat mark + lucide-style line icons, so the
+         whole UI follows --cat / currentColor instead of emoji glyphs. -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-cat" viewBox="0 0 38 38">
+          <path fill="currentColor" fill-rule="evenodd" transform="translate(0 1.35)"
+            d="M7.1 4.7 C7.2 3.5 8.5 3 9.4 3.8 L15.3 9.3 C17.7 8.7 20.3 8.7 22.7 9.3 L28.6 3.8 C29.5 3 30.8 3.5 30.9 4.7 L31.4 13.4 C33.4 15.8 34.5 18.8 34.5 22 C34.5 28.9 28.4 32.1 19 32.1 S3.5 28.9 3.5 22 C3.5 18.8 4.6 15.8 6.6 13.4 Z M12.7 18.9 A1.55 1.55 0 0 0 11.15 20.45 V21.55 A1.55 1.55 0 0 0 14.25 21.55 V20.45 A1.55 1.55 0 0 0 12.7 18.9 Z M25.3 18.9 A1.55 1.55 0 0 0 23.75 20.45 V21.55 A1.55 1.55 0 0 0 26.85 21.55 V20.45 A1.55 1.55 0 0 0 25.3 18.9 Z M17.8 23.35 H20.2 C20.88 23.35 21.16 24.12 20.72 24.56 L19.53 25.76 A.75 .75 0 0 1 18.47 25.76 L17.28 24.56 C16.84 24.12 17.12 23.35 17.8 23.35 Z"/>
+        </symbol>
+        <symbol id="i-x" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+        </symbol>
+        <symbol id="i-gear" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7"/>
+          <path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        </symbol>
+        <symbol id="i-palette" viewBox="0 0 24 24">
+          <path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.4 0 2-.9 2-2s-.6-1.9.5-1.9h2.4a3.9 3.9 0 0 0 3.9-3.9c0-5-3.9-9.8-8.8-9.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+          <circle cx="8.2" cy="10.2" r="1.05" fill="currentColor"/>
+          <circle cx="12" cy="7.6" r="1.05" fill="currentColor"/>
+          <circle cx="15.8" cy="10.2" r="1.05" fill="currentColor"/>
+        </symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24">
+          <path d="M3 7.6A1.6 1.6 0 0 1 4.6 6h4l2 2.4h6.8A1.6 1.6 0 0 1 19 10v7.4A1.6 1.6 0 0 1 17.4 19H4.6A1.6 1.6 0 0 1 3 17.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+        </symbol>
+        <symbol id="i-download" viewBox="0 0 24 24">
+          <path d="M12 4.5v10M7.8 10.4 12 14.6l4.2-4.2M5.5 18.5h13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        </symbol>
+        <symbol id="i-tray" viewBox="0 0 24 24">
+          <path d="M4 14h16M12 4v8m0 0 3.2-3.2M12 12 8.8 8.8M5 17.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </symbol>
+        <symbol id="i-inbox" viewBox="0 0 24 24">
+          <path d="M3.5 13.5h4l1.5 2.6h6l1.5-2.6h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M5.6 5.5h12.8l2.1 8v4.2a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-4.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24">
+          <path d="M20 14.4A8.4 8.4 0 0 1 9.6 4a8.5 8.5 0 1 0 10.4 10.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        </symbol>
+      </defs>
+    </svg>
+
     <div class="titlebar" data-tauri-drag-region>
       <div class="titlebar-left" data-tauri-drag-region>
-        <span class="titlebar-icon">🐾</span>
+        <span class="titlebar-icon"><svg width="15" height="15"><use href="#i-cat"/></svg></span>
         <span class="titlebar-title" data-tauri-drag-region>NekoDown</span>
       </div>
       <div class="titlebar-right">
-        <button class="titlebar-btn" id="tb-tray" title="最小化到托盘">⤓</button>
-        <button class="titlebar-btn" id="tb-min" title="最小化">−</button>
-        <button class="titlebar-btn" id="tb-max" title="最大化">□</button>
-        <button class="titlebar-btn titlebar-close" id="tb-close" title="关闭">×</button>
+        <button class="titlebar-btn" id="tb-tray" title="最小化到托盘" data-i18n-title="minimize_to_tray"><svg width="15" height="15"><use href="#i-tray"/></svg></button>
+        <button class="titlebar-btn" id="tb-min" title="最小化" data-i18n-title="minimize"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+        <button class="titlebar-btn" id="tb-max" title="最大化" data-i18n-title="maximize"><svg width="12" height="12" viewBox="0 0 12 12"><rect x="2.4" y="2.4" width="7.2" height="7.2" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+        <button class="titlebar-btn titlebar-close" id="tb-close" title="关闭" data-i18n-title="close"><svg width="12" height="12"><use href="#i-x"/></svg></button>
       </div>
     </div>
     <main class="app">
@@ -31,13 +71,13 @@
 
       <header class="topbar">
         <div class="brand">
-          <span class="brand-mark">🐾</span>
+          <span class="brand-mark"><svg width="24" height="24"><use href="#i-cat"/></svg></span>
           <span class="brand-name">NekoDown</span>
           <span class="brand-tag" id="brand-version">v0.2.0</span>
           <div class="brand-actions">
             <button id="lang-btn" class="btn btn-ghost btn-small">中</button>
-            <button id="settings-btn" class="btn btn-ghost btn-small" data-i18n-title="settings">⚙️</button>
-            <button id="theme-btn" class="btn btn-ghost theme-btn" data-i18n-title="theme">🎨</button>
+            <button id="settings-btn" class="btn btn-ghost ico-btn" data-i18n-title="settings"><svg width="16" height="16"><use href="#i-gear"/></svg></button>
+            <button id="theme-btn" class="btn btn-ghost ico-btn theme-btn" data-i18n-title="theme"><svg width="16" height="16"><use href="#i-palette"/></svg></button>
           </div>
         </div>
         <div class="link-row">
@@ -48,7 +88,7 @@
             data-i18n-placeholder="example_placeholder"
             spellcheck="false"
           />
-          <button id="clear-link-btn" class="btn btn-ghost" title="清空链接" data-i18n-title="clear_link">✕</button>
+          <button id="clear-link-btn" class="btn btn-ghost ico-btn" title="清空链接" data-i18n-title="clear_link"><svg width="14" height="14"><use href="#i-x"/></svg></button>
           <button id="parse-btn" class="btn btn-primary" data-i18n="parse">Parse</button>
         </div>
       </header>
@@ -65,15 +105,15 @@
           <div class="panel-head">
             <h2 data-i18n="file_list">文件列表</h2>
             <div class="panel-actions">
-              <button id="select-all-btn" class="btn btn-ghost" data-i18n="select_all">全选</button>
-              <button id="deselect-btn" class="btn btn-ghost" data-i18n="deselect">取消选择</button>
-              <button id="clear-files-btn" class="btn btn-ghost" data-i18n="clear">清空</button>
+              <button id="select-all-btn" class="btn btn-ghost btn-small" data-i18n="select_all">全选</button>
+              <button id="deselect-btn" class="btn btn-ghost btn-small" data-i18n="deselect">取消选择</button>
+              <button id="clear-files-btn" class="btn btn-ghost btn-small" data-i18n="clear">清空</button>
             </div>
           </div>
           <div class="panel-body">
             <ul id="files-list" class="files-list"></ul>
             <div id="files-empty" class="placeholder">
-              <div class="placeholder-icon">🌙</div>
+              <div class="placeholder-icon"><svg width="34" height="34"><use href="#i-moon"/></svg></div>
               <div class="placeholder-text" data-i18n="placeholder_files">还没有文件，先粘贴一个链接吧</div>
             </div>
           </div>
@@ -84,14 +124,14 @@
             <h2 data-i18n="download_progress">下载进度</h2>
             <span id="overall-stats" class="overall-stats hidden"></span>
             <div class="panel-actions">
-              <button id="clear-progress-btn" class="btn btn-ghost" data-i18n="clear_completed">Clear completed</button>
-              <button id="open-folder-btn" class="btn btn-ghost" data-i18n-title="open_download_directory">📁</button>
+              <button id="clear-progress-btn" class="btn btn-ghost btn-small" data-i18n="clear_completed">Clear completed</button>
+              <button id="open-folder-btn" class="btn btn-ghost ico-btn" data-i18n-title="open_download_directory"><svg width="15" height="15"><use href="#i-folder"/></svg></button>
             </div>
           </div>
           <div class="panel-body">
             <ul id="progress-list" class="progress-list"></ul>
             <div id="progress-empty" class="placeholder">
-              <div class="placeholder-icon">📥</div>
+              <div class="placeholder-icon"><svg width="34" height="34"><use href="#i-inbox"/></svg></div>
               <div class="placeholder-text" data-i18n="placeholder_progress">下载任务会显示在这里</div>
             </div>
           </div>
@@ -107,7 +147,9 @@
         <div class="footer-right">
           <span id="status" class="status">就绪</span>
           <button id="cancel-btn" class="btn btn-danger btn-large hidden" data-i18n="cancel">取消</button>
-          <button id="download-btn" class="btn btn-primary btn-large" disabled data-i18n="start_download">开始下载</button>
+          <button id="download-btn" class="btn btn-primary btn-large" disabled>
+            <svg width="15" height="15" style="vertical-align:-2px;margin-right:6px"><use href="#i-download"/></svg><span data-i18n="start_download">开始下载</span>
+          </button>
         </div>
       </footer>
     </main>
@@ -132,7 +174,7 @@
       <div class="modal-card">
         <div class="modal-head">
           <h3 data-i18n="settings">设置</h3>
-          <button id="settings-close" class="btn btn-ghost btn-small">✕</button>
+          <button id="settings-close" class="btn btn-ghost btn-small ico-btn" style="width:28px;height:28px"><svg width="13" height="13"><use href="#i-x"/></svg></button>
         </div>
         <div class="modal-body">
           <label for="cfg-language" data-i18n="language_label">语言：</label>

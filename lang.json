@@ -161,6 +161,10 @@
         "no_selected":               "No files selected",
         "unknown":                   "Unknown error",
         "theme":                     "Switch theme",
+        "minimize_to_tray":          "Minimize to tray",
+        "minimize":                  "Minimize",
+        "maximize":                  "Maximize",
+        "close":                     "Close",
         "proxy":                     "Proxy",
         "sound_effects":             "Sound Effects",
         "not_configured":            "Not configured",
@@ -175,8 +179,8 @@
         "download_failed_title":     "Download Failed",
         "download_failed_body":      "{0} failed: {1}",
         "theme_changed":             "Theme: {0}",
-        "theme_neko":                "Neko Dark",
-        "theme_sakura":              "Neko Light"
+        "theme_light":               "Light",
+        "theme_dark":                "Dark"
     },
     "zh-CN": {
         "aria2_not_found":           "aria2 未找到！正在尝试自动安装...",
@@ -340,6 +344,10 @@
         "no_selected":               "没有选中的文件",
         "unknown":                   "未知错误",
         "theme":                     "切换主题",
+        "minimize_to_tray":          "最小化到托盘",
+        "minimize":                  "最小化",
+        "maximize":                  "最大化",
+        "close":                     "关闭",
         "proxy":                     "代理",
         "sound_effects":             "音效",
         "not_configured":            "未配置",
@@ -354,7 +362,7 @@
         "download_failed_title":     "下载失败",
         "download_failed_body":      "{0} 下载失败：{1}",
         "theme_changed":             "主题：{0}",
-        "theme_neko":                "Neko 深色",
-        "theme_sakura":              "Neko 浅色"
+        "theme_light":               "浅色",
+        "theme_dark":                "深色"
     }
 }
