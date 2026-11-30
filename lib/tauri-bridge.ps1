@@ -114,6 +114,7 @@ if ($Action -eq "parse") {
         files   = $entries
         defaultOutputDir = [string]$script:Config.defaultOutputDir
         defaultConnections = [int]$script:Config.defaultConnections
+        maxParallelDownloads = [int]$script:Config.maxParallelDownloads
     }
     exit 0
 }

@@ -10,6 +10,7 @@ function Get-DefaultConfig {
     return [ordered]@{
         defaultOutputDir   = Join-Path $script:BaseDir "downloads"
         defaultConnections = 16
+        maxParallelDownloads = 3
         autoRetry          = $true
         maxRetries         = 3
         logEnabled         = $true
@@ -39,6 +40,15 @@ function Load-Config {
                 $script:Config[$p.Name] = $p.Value
             }
             $needsSave = $false
+            # Backfill any keys added in newer versions (e.g. maxParallelDownloads)
+            # so an old config.json keeps working instead of yielding $null.
+            $defaults = Get-DefaultConfig
+            foreach ($k in $defaults.Keys) {
+                if (-not $script:Config.Contains($k)) {
+                    $script:Config[$k] = $defaults[$k]
+                    $needsSave = $true
+                }
+            }
             # Only reset the output dir if the previously configured path no longer exists.
             # This preserves user-chosen external directories (e.g. D:\Downloads).
             if ($script:Config.defaultOutputDir -and -not (Test-Path $script:Config.defaultOutputDir)) {

@@ -16,7 +16,7 @@ NekoDown provides both a native GUI and a command-line interface for downloading
 - 📦 **Single-file executable**: `nekodown-gui.exe` bundles all scripts and language packs; extracts automatically on first launch — no need to carry a `lib/` folder
 - 🌿 **Portable-first**: extracts next to the executable (desktop, USB, etc.); falls back to `%LOCALAPPDATA%` if the directory is read-only
 - ⌨️ **Command-line version** (PowerShell): pure `.ps1` scripts, zero dependencies
-- 🚀 **Multi-threaded acceleration**: aria2 multi-connection downloads, configurable 1–64 connections
+- 🚀 **Multi-threaded acceleration**: aria2 multi-connection downloads, 1–16 connections per file, with parallel multi-file downloads in the GUI
 - 📦 **Auto-install aria2**: downloads to `tools/aria2/` automatically on first run — no manual setup
 - 🌍 **Bilingual UI**: auto-detects system language; supports `zh-CN` / `en-US`
 - 🔄 **Resume interrupted downloads**: detects `.aria2` control files and resumes automatically
@@ -73,7 +73,7 @@ https://pan.xxx.com/s/xxxxx        (any Cloudreve v4 instance)
 .\neko-down.ps1 -ShareLink "https://pan.nekogal.top/s/yE4u7"
 
 # Custom directory & connections
-.\neko-down.ps1 -ShareLink "..." -OutputDir "D:\Downloads" -Aria2Connections 32
+.\neko-down.ps1 -ShareLink "..." -OutputDir "D:\Downloads" -Aria2Connections 16
 ```
 
 Or double-click the `双击运行.cmd` launcher in the project root.
@@ -88,6 +88,7 @@ Edit `config.json` (shared by GUI and CLI):
 {
   "defaultOutputDir": "C:\\NekoDown\\downloads",
   "defaultConnections": 16,
+  "maxParallelDownloads": 3,
   "autoRetry": true,
   "maxRetries": 3,
   "logEnabled": true,
@@ -101,7 +102,8 @@ Edit `config.json` (shared by GUI and CLI):
 | Field | Description | Default |
 |-------|-------------|---------|
 | `defaultOutputDir` | Default download directory | `<install dir>/downloads` |
-| `defaultConnections` | aria2 connection count (1–64) | `16` |
+| `defaultConnections` | aria2 connections per file (aria2 caps this at 16) | `16` |
+| `maxParallelDownloads` | Files downloaded at the same time (GUI) | `3` |
 | `maxRetries` | Number of retry attempts | `3` |
 | `proxy` | HTTP proxy | `""` |
 | `language` | `auto` / `zh-CN` / `en-US` | `auto` |

@@ -4,12 +4,40 @@ const { open } = window.__TAURI__.dialog || {};
 const { readText } = (window.__TAURI__.clipboardManager || {});
 const { sendNotification } = (window.__TAURI__.notification || {});
 
+// Each download = 1 powershell.exe + 1 aria2c.exe. Keep the in-flight count low
+// enough to avoid process/memory storms but high enough to saturate the link.
+const DEFAULT_MAX_PARALLEL = 3;
+
+/**
+ * Run `worker` over every item with at most `limit` in flight.
+ * Mirrors Promise.allSettled semantics: never rejects, results keep input order.
+ */
+async function mapWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function lane() {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        results[i] = { status: "fulfilled", value: await worker(items[i], i) };
+      } catch (reason) {
+        results[i] = { status: "rejected", reason };
+      }
+    }
+  }
+  const lanes = [];
+  for (let n = 0; n < Math.min(limit, items.length); n++) lanes.push(lane());
+  await Promise.all(lanes);
+  return results;
+}
+
 const state = {
   domain: "",
   shareId: "",
   files: [],
   outputDir: "",
   defaultConnections: 16,
+  maxParallelDownloads: DEFAULT_MAX_PARALLEL,
   progressByPath: new Map(),
   sparkData: new Map(),
   downloading: false,
@@ -254,6 +282,8 @@ async function init() {
     // Restore last-used output dir: localStorage > config.json > hardcoded default
     const cfg = await invoke("get_config");
     soundEnabled = cfg.soundEnabled ?? true;
+    if (cfg.defaultConnections) state.defaultConnections = cfg.defaultConnections;
+    if (cfg.maxParallelDownloads) state.maxParallelDownloads = cfg.maxParallelDownloads;
     const savedDir = localStorage.getItem("nekodown.outputDir");
     if (savedDir) {
       state.outputDir = savedDir;
@@ -403,7 +433,9 @@ function showExitConfirm() {
   if (hint) {
     if (state.downloading && state.activeDownloads.size > 0) {
       hint.classList.remove("hidden");
-      hint.textContent = t("exit_will_cancel_downloads");
+      // "exit_will_cancel_downloads" never existed in lang.json, so t() fell
+      // through to returning the raw key name as visible text.
+      hint.textContent = t("exit_confirm_hint");
     } else {
       hint.classList.add("hidden");
     }
@@ -502,6 +534,7 @@ async function onParse() {
       $("output-dir").textContent = state.outputDir;
     }
     if (result.defaultConnections) state.defaultConnections = result.defaultConnections;
+    if (result.maxParallelDownloads) state.maxParallelDownloads = result.maxParallelDownloads;
 
     if (result.info) {
       $("info-name").textContent      = result.info.name      || "—";
@@ -924,7 +957,11 @@ async function onDownload() {
   // Start stall detection timer.
   startStallDetection();
 
-  const results = await Promise.allSettled(newSelected.map((f) => startSingleDownload(f)));
+  // Bounded concurrency: each file spawns its own powershell.exe + aria2c pair,
+  // so an unbounded Promise.all over a 50-file share would fork 100 processes at
+  // once (multi-GB RSS, minutes of cold-start thrash). Cap the in-flight count.
+  const limit = Math.max(1, Number(state.maxParallelDownloads) || DEFAULT_MAX_PARALLEL);
+  const results = await mapWithConcurrency(newSelected, limit, (f) => startSingleDownload(f));
 
   stopStallDetection();
   state.downloading = false;
@@ -1189,6 +1226,7 @@ async function openSettings() {
   try { cfg = await invoke("get_config"); } catch (e) { console.error(e); }
   $("cfg-language").value      = cfg.language || i18nLang;
   $("cfg-connections").value   = cfg.defaultConnections ?? 16;
+  $("cfg-maxParallel").value   = cfg.maxParallelDownloads ?? DEFAULT_MAX_PARALLEL;
   $("cfg-autoRetry").checked   = cfg.autoRetry ?? true;
   $("cfg-maxRetries").value    = cfg.maxRetries ?? 3;
   $("cfg-checkDiskSpace").checked = cfg.checkDiskSpace ?? true;
@@ -1211,6 +1249,7 @@ async function applySettings() {
     language: $("cfg-language").value,
     defaultOutputDir: state.outputDir,
     defaultConnections: Number($("cfg-connections").value) || 16,
+    maxParallelDownloads: Number($("cfg-maxParallel").value) || DEFAULT_MAX_PARALLEL,
     autoRetry: $("cfg-autoRetry").checked,
     maxRetries: Number($("cfg-maxRetries").value) || 3,
     checkDiskSpace: $("cfg-checkDiskSpace").checked,
@@ -1223,6 +1262,7 @@ async function applySettings() {
   try {
     await invoke("save_config", { cfg });
     state.defaultConnections = cfg.defaultConnections;
+    state.maxParallelDownloads = cfg.maxParallelDownloads;
     soundEnabled = cfg.soundEnabled ?? true;
     const chosenLang = cfg.language;
     if (chosenLang !== i18nLang) {

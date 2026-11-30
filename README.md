@@ -16,7 +16,7 @@
 - 📦 **单文件运行**：`nekodown-gui.exe` 内置全部脚本与语言包，首次启动自动释放，无需携带 `lib/` 文件夹
 - 🌿 **绿色优先**：释放位置跟随 exe 所在目录（桌面、U盘均可）；若目录只读则自动 fallback 到 `%LOCALAPPDATA%`
 - ⌨️ **命令行版本**（PowerShell）：纯 ps1 脚本，绿色便携，零依赖
-- 🚀 **多线程加速**：aria2 多连接下载，可配置 1-64 线程
+- 🚀 **多线程加速**：aria2 多连接下载，每文件 1-16 连接，GUI 可并行下载多个文件
 - 📦 **自动安装 aria2**：首次运行自动下载到 `tools/aria2/`，无需手动配置
 - 🌍 **中英双语**：默认按系统语言切换，可手动指定 `zh-CN` / `en-US`
 - 🔄 **断点续传**：检测 `.aria2` 控制文件，中断后自动恢复
@@ -73,7 +73,7 @@ https://pan.xxx.com/s/xxxxx        (任何 Cloudreve v4 实例)
 .\neko-down.ps1 -ShareLink "https://pan.nekogal.top/s/yE4u7"
 
 # 指定目录和线程数
-.\neko-down.ps1 -ShareLink "..." -OutputDir "D:\Downloads" -Aria2Connections 32
+.\neko-down.ps1 -ShareLink "..." -OutputDir "D:\Downloads" -Aria2Connections 16
 ```
 
 或双击根目录的 `双击运行.cmd`。
@@ -88,6 +88,7 @@ https://pan.xxx.com/s/xxxxx        (任何 Cloudreve v4 实例)
 {
   "defaultOutputDir": "C:\\NekoDown\\downloads",
   "defaultConnections": 16,
+  "maxParallelDownloads": 3,
   "autoRetry": true,
   "maxRetries": 3,
   "logEnabled": true,
@@ -101,7 +102,8 @@ https://pan.xxx.com/s/xxxxx        (任何 Cloudreve v4 实例)
 | 字段 | 说明 | 默认 |
 |---|---|---|
 | `defaultOutputDir` | 默认下载目录 | `<安装目录>/downloads` |
-| `defaultConnections` | aria2 连接数 (1-64) | `16` |
+| `defaultConnections` | aria2 每文件连接数（aria2 上限 16） | `16` |
+| `maxParallelDownloads` | 同时下载的文件数（GUI） | `3` |
 | `maxRetries` | 失败重试次数 | `3` |
 | `proxy` | HTTP 代理 | `""` |
 | `language` | `auto` / `zh-CN` / `en-US` | `auto` |
