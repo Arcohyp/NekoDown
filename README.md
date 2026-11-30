@@ -193,6 +193,10 @@ NekoGAL 的 R2 存储有时对单一 IP 限速；脚本已配置浏览器级请�
 详见 [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases)。
 
 
+### v3.5.0 (2026-11-30)
+
+- 🎨 **全新图标**：应用图标与 NekoGAL 官网 2026 新版视觉同步——浅粉白底 + 品牌粉 `#C93B76` 猫脸，全套 Tauri/Windows/Android/iOS 图标重新生成
+
 ### v3.4.3 (2026-06-10)
 
 - ⏱️ **aria2 超时保护**：添加 `--timeout=60`、`--connect-timeout=30`，防止网络挂起导致下载无限卡住

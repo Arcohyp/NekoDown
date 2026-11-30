@@ -71,11 +71,17 @@ $files = @(
 Write-Host "`n==> Bumping version to $NewVersion" -ForegroundColor Cyan
 
 foreach ($f in $files) {
-    $content = Get-Content -LiteralPath $f.Path -Raw
+    # Read/write at the byte level to avoid Windows PowerShell 5.1 default-encoding
+    # mojibake (files are UTF-8 without BOM; Get-Content/Set-Content -Encoding UTF8
+    # adds a BOM and may misread bytes as GBK on zh-CN systems).
+    $bytes = [System.IO.File]::ReadAllBytes($f.Path)
+    $content = [System.Text.Encoding]::UTF8.GetString($bytes)
+    if ($content.Length -gt 0 -and $content[0] -eq [char]0xFEFF) { $content = $content.Substring(1) }
     if ($content -match $f.Pattern) {
         $newContent = $content -replace $f.Pattern, $f.Replace
         if (-not $DryRun) {
-            Set-Content -LiteralPath $f.Path -Value $newContent -Encoding UTF8 -NoNewline
+            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+            [System.IO.File]::WriteAllText($f.Path, $newContent, $utf8NoBom)
         }
         Write-Host "  ✓ $($f.Label)" -ForegroundColor Green
     } else {
@@ -86,7 +92,10 @@ foreach ($f in $files) {
 # ── Phase 2: Update README.md changelog ──────────────────────────────
 
 $readmePath = Join-Path $Root "README.md"
-$readme = Get-Content -LiteralPath $readmePath -Raw
+# Byte-level read (UTF-8 no BOM safe, same rationale as Phase 1)
+$readmeBytes = [System.IO.File]::ReadAllBytes($readmePath)
+$readme = [System.Text.Encoding]::UTF8.GetString($readmeBytes)
+if ($readme.Length -gt 0 -and $readme[0] -eq [char]0xFEFF) { $readme = $readme.Substring(1) }
 
 $insertMarker = "详见 [GitHub Releases]"
 $idx = $readme.IndexOf($insertMarker)
@@ -107,7 +116,8 @@ if ($idx -ge 0) {
     $newReadme = $readme.Substring(0, $afterLink + 2) + $newEntry + $readme.Substring($afterLink + 2).TrimStart()
 
     if (-not $DryRun) {
-        Set-Content -LiteralPath $readmePath -Value $newReadme -Encoding UTF8 -NoNewline
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllText($readmePath, $newReadme, $utf8NoBom)
     }
     Write-Host "  ✓ README.md changelog" -ForegroundColor Green
 } else {
