@@ -1,29 +1,29 @@
-# NekoDown
+﻿# NekoDown
 
-**专为 NekoGAL 优化的 Cloudreve 分享链接下载工具**
+**涓撲负 NekoGAL 浼樺寲鐨?Cloudreve 鍒嗕韩閾炬帴涓嬭浇宸ュ叿**
 
-[English](docs/README_EN.md) | 中文
+[English](docs/README_EN.md) | 涓枃
 
-提供原生 GUI 和命令行两种使用方式，自动调用 aria2 多线程下载，支持中日文文件名、断点续传、磁盘空间检查、自动重试。
+鎻愪緵鍘熺敓 GUI 鍜屽懡浠よ涓ょ浣跨敤鏂瑰紡锛岃嚜鍔ㄨ皟鐢?aria2 澶氱嚎绋嬩笅杞斤紝鏀寔涓棩鏂囨枃浠跺悕銆佹柇鐐圭画浼犮€佺鐩樼┖闂存鏌ャ€佽嚜鍔ㄩ噸璇曘€?
 
-> 🐾 **本工具针对 [NekoGAL](https://www.nekogal.com/) 深度优化**，完美支持其 Cloudflare R2 存储后端、大文件下载及中文/日文文件名处理。
+> 馃惥 **鏈伐鍏烽拡瀵?[NekoGAL](https://www.nekogal.com/) 娣卞害浼樺寲**锛屽畬缇庢敮鎸佸叾 Cloudflare R2 瀛樺偍鍚庣銆佸ぇ鏂囦欢涓嬭浇鍙婁腑鏂?鏃ユ枃鏂囦欢鍚嶅鐞嗐€?
 
 ---
 
-## ✨ 特性
+## 鉁?鐗规€?
 
-- 🪟 **原生 GUI**（Tauri + WebView2）：暗色/亮色双主题切换，单文件 .exe 仅约 5 MB
-- 📦 **单文件运行**：`nekodown-gui.exe` 内置全部脚本与语言包，首次启动自动释放，无需携带 `lib/` 文件夹
-- 🌿 **绿色优先**：释放位置跟随 exe 所在目录（桌面、U盘均可）；若目录只读则自动 fallback 到 `%LOCALAPPDATA%`
-- ⌨️ **命令行版本**（PowerShell）：纯 ps1 脚本，绿色便携，零依赖
-- 🚀 **多线程加速**：aria2 多连接下载，可配置 1-64 线程
-- 📦 **自动安装 aria2**：首次运行自动下载到 `tools/aria2/`，无需手动配置
-- 🌍 **中英双语**：默认按系统语言切换，可手动指定 `zh-CN` / `en-US`
-- 🔄 **断点续传**：检测 `.aria2` 控制文件，中断后自动恢复
-- 🛡️ **安全文件名**：自动替换 Windows 非法字符与保留名（CON/PRN…）
-- 💾 **磁盘空间检查**：下载前自动验证可用空间
+- 馃獰 **鍘熺敓 GUI**锛圱auri + WebView2锛夛細鏆楄壊/浜壊鍙屼富棰樺垏鎹紝鍗曟枃浠?.exe 浠呯害 5 MB
+- 馃摝 **鍗曟枃浠惰繍琛?*锛歚nekodown-gui.exe` 鍐呯疆鍏ㄩ儴鑴氭湰涓庤瑷€鍖咃紝棣栨鍚姩鑷姩閲婃斁锛屾棤闇€鎼哄甫 `lib/` 鏂囦欢澶?
+- 馃尶 **缁胯壊浼樺厛**锛氶噴鏀句綅缃窡闅?exe 鎵€鍦ㄧ洰褰曪紙妗岄潰銆乁鐩樺潎鍙級锛涜嫢鐩綍鍙鍒欒嚜鍔?fallback 鍒?`%LOCALAPPDATA%`
+- 鈱笍 **鍛戒护琛岀増鏈?*锛圥owerShell锛夛細绾?ps1 鑴氭湰锛岀豢鑹蹭究鎼猴紝闆朵緷璧?
+- 馃殌 **澶氱嚎绋嬪姞閫?*锛歛ria2 澶氳繛鎺ヤ笅杞斤紝鍙厤缃?1-64 绾跨▼
+- 馃摝 **鑷姩瀹夎 aria2**锛氶娆¤繍琛岃嚜鍔ㄤ笅杞藉埌 `tools/aria2/`锛屾棤闇€鎵嬪姩閰嶇疆
+- 馃實 **涓嫳鍙岃**锛氶粯璁ゆ寜绯荤粺璇█鍒囨崲锛屽彲鎵嬪姩鎸囧畾 `zh-CN` / `en-US`
+- 馃攧 **鏂偣缁紶**锛氭娴?`.aria2` 鎺у埗鏂囦欢锛屼腑鏂悗鑷姩鎭㈠
+- 馃洝锔?**瀹夊叏鏂囦欢鍚?*锛氳嚜鍔ㄦ浛鎹?Windows 闈炴硶瀛楃涓庝繚鐣欏悕锛圕ON/PRN鈥︼級
+- 馃捑 **纾佺洏绌洪棿妫€鏌?*锛氫笅杞藉墠鑷姩楠岃瘉鍙敤绌洪棿
 
-### 🎨 主题预览
+### 馃帹 涓婚棰勮
 
 | Neko Dark | Neko Light |
 |:---------:|:----------:|
@@ -31,58 +31,58 @@
 
 ---
 
-## 📥 下载
+## 馃摜 涓嬭浇
 
-到 [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases) 下载最新版：
+鍒?[GitHub Releases](https://github.com/Arcohyp/NekoDown/releases) 涓嬭浇鏈€鏂扮増锛?
 
-| 文件 | 用途 |
+| 鏂囦欢 | 鐢ㄩ€?|
 |---|---|
-| `NekoDown_x.y.z_x64-setup.exe` | **NSIS 安装器**（推荐），自动创建开始菜单快捷方式与卸载入口 |
-| `nekodown-gui.exe` | **单文件 GUI**，下载到任意位置双击运行，首次启动自动释放所需文件 |
-| `NekoDown_x.y.z_x64-portable.zip` | **完整便携包**，含 CLI 工具（`neko-down.ps1` + `lib/`），绿色免安装 |
+| `NekoDown_x.y.z_x64-setup.exe` | **NSIS 瀹夎鍣?*锛堟帹鑽愶級锛岃嚜鍔ㄥ垱寤哄紑濮嬭彍鍗曞揩鎹锋柟寮忎笌鍗歌浇鍏ュ彛 |
+| `nekodown-gui.exe` | **鍗曟枃浠?GUI**锛屼笅杞藉埌浠绘剰浣嶇疆鍙屽嚮杩愯锛岄娆″惎鍔ㄨ嚜鍔ㄩ噴鏀炬墍闇€鏂囦欢 |
+| `NekoDown_x.y.z_x64-portable.zip` | **瀹屾暣渚挎惡鍖?*锛屽惈 CLI 宸ュ叿锛坄neko-down.ps1` + `lib/`锛夛紝缁胯壊鍏嶅畨瑁?|
 
 ---
 
-## 🚀 快速开始
+## 馃殌 蹇€熷紑濮?
 
-### GUI 用户
+### GUI 鐢ㄦ埛
 
-1. 双击 `NekoDown_x.y.z_x64-setup.exe` 安装，或直接把 `nekodown-gui.exe` 放到任意目录
-2. 启动 NekoDown，把 Cloudreve 分享链接粘贴到顶部输入框
-3. 点 **Parse**，文件列表加载完后点 **开始下载**
-4. 右上角 🎨 按钮切换主题
+1. 鍙屽嚮 `NekoDown_x.y.z_x64-setup.exe` 瀹夎锛屾垨鐩存帴鎶?`nekodown-gui.exe` 鏀惧埌浠绘剰鐩綍
+2. 鍚姩 NekoDown锛屾妸 Cloudreve 鍒嗕韩閾炬帴绮樿创鍒伴《閮ㄨ緭鍏ユ
+3. 鐐?**Parse**锛屾枃浠跺垪琛ㄥ姞杞藉畬鍚庣偣 **寮€濮嬩笅杞?*
+4. 鍙充笂瑙?馃帹 鎸夐挳鍒囨崲涓婚
 
-> 即使只复制了单个 `nekodown-gui.exe`，首次启动也会自动释放所需的 `lib/` 脚本和 `lang.json`（优先放在 exe 旁边，若不可写则放到 `%LOCALAPPDATA%\NekoDown`）。
+> 鍗充娇鍙鍒朵簡鍗曚釜 `nekodown-gui.exe`锛岄娆″惎鍔ㄤ篃浼氳嚜鍔ㄩ噴鏀炬墍闇€鐨?`lib/` 鑴氭湰鍜?`lang.json`锛堜紭鍏堟斁鍦?exe 鏃佽竟锛岃嫢涓嶅彲鍐欏垯鏀惧埌 `%LOCALAPPDATA%\NekoDown`锛夈€?
 
-支持的链接格式：
+鏀寔鐨勯摼鎺ユ牸寮忥細
 
 ```
 https://pan.nekogal.top/s/xxxxx
 https://pan.nekogal.top/home?path=cloudreve%3A%2F%2Fxxxxx%40share
 https://share.nekogal.top/home?path=cloudreve%3A%2F%2Fxxxxx%40share
-https://pan.xxx.com/s/xxxxx        (任何 Cloudreve v4 实例)
+https://pan.xxx.com/s/xxxxx        (浠讳綍 Cloudreve v4 瀹炰緥)
 ```
 
-### 命令行用户
+### 鍛戒护琛岀敤鎴?
 
 ```powershell
-# 交互模式
+# 浜や簰妯″紡
 .\neko-down.ps1
 
-# 直接传链接
+# 鐩存帴浼犻摼鎺?
 .\neko-down.ps1 -ShareLink "https://pan.nekogal.top/s/yE4u7"
 
-# 指定目录和线程数
+# 鎸囧畾鐩綍鍜岀嚎绋嬫暟
 .\neko-down.ps1 -ShareLink "..." -OutputDir "D:\Downloads" -Aria2Connections 32
 ```
 
-或双击根目录的 `双击运行.cmd`。
+鎴栧弻鍑绘牴鐩綍鐨?`鍙屽嚮杩愯.cmd`銆?
 
 ---
 
-## ⚙️ 配置
+## 鈿欙笍 閰嶇疆
 
-编辑 `config.json`（GUI 与 CLI 共用）：
+缂栬緫 `config.json`锛圙UI 涓?CLI 鍏辩敤锛夛細
 
 ```json
 {
@@ -98,134 +98,138 @@ https://pan.xxx.com/s/xxxxx        (任何 Cloudreve v4 实例)
 }
 ```
 
-| 字段 | 说明 | 默认 |
+| 瀛楁 | 璇存槑 | 榛樿 |
 |---|---|---|
-| `defaultOutputDir` | 默认下载目录 | `<安装目录>/downloads` |
-| `defaultConnections` | aria2 连接数 (1-64) | `16` |
-| `maxRetries` | 失败重试次数 | `3` |
-| `proxy` | HTTP 代理 | `""` |
+| `defaultOutputDir` | 榛樿涓嬭浇鐩綍 | `<瀹夎鐩綍>/downloads` |
+| `defaultConnections` | aria2 杩炴帴鏁?(1-64) | `16` |
+| `maxRetries` | 澶辫触閲嶈瘯娆℃暟 | `3` |
+| `proxy` | HTTP 浠ｇ悊 | `""` |
 | `language` | `auto` / `zh-CN` / `en-US` | `auto` |
 
-GUI 内的设置面板会以图形化形式同步这份配置。
+GUI 鍐呯殑璁剧疆闈㈡澘浼氫互鍥惧舰鍖栧舰寮忓悓姝ヨ繖浠介厤缃€?
 
 ---
 
-## 🏗️ 架构
+## 馃彈锔?鏋舵瀯
 
 ```
 NekoDown/
-├── neko-down.ps1            CLI 入口（225 行薄壳，dot-source lib/*）
-├── config.json              共享配置
-├── lang.json                中英双语字典（125 keys）
-├── lib/
-│   ├── core.ps1             下载核心（API、aria2、Start-FileDownload）
-│   ├── i18n.ps1             本地化（L 函数 + lang.json 加载）
-│   ├── log.ps1              Logger 类 + 控制台输出助手
-│   └── tauri-bridge.ps1     供 Rust 调用的 JSON-lines 桥接
-├── gui-tauri/               Tauri 2 GUI 项目
-│   ├── src/                 前端 (HTML + CSS + JS)
-│   └── src-tauri/           后端 (Rust)
-└── 双击运行.cmd              CLI 启动器
+鈹溾攢鈹€ neko-down.ps1            CLI 鍏ュ彛锛?25 琛岃杽澹筹紝dot-source lib/*锛?
+鈹溾攢鈹€ config.json              鍏变韩閰嶇疆
+鈹溾攢鈹€ lang.json                涓嫳鍙岃瀛楀吀锛?25 keys锛?
+鈹溾攢鈹€ lib/
+鈹?  鈹溾攢鈹€ core.ps1             涓嬭浇鏍稿績锛圓PI銆乤ria2銆丼tart-FileDownload锛?
+鈹?  鈹溾攢鈹€ i18n.ps1             鏈湴鍖栵紙L 鍑芥暟 + lang.json 鍔犺浇锛?
+鈹?  鈹溾攢鈹€ log.ps1              Logger 绫?+ 鎺у埗鍙拌緭鍑哄姪鎵?
+鈹?  鈹斺攢鈹€ tauri-bridge.ps1     渚?Rust 璋冪敤鐨?JSON-lines 妗ユ帴
+鈹溾攢鈹€ gui-tauri/               Tauri 2 GUI 椤圭洰
+鈹?  鈹溾攢鈹€ src/                 鍓嶇 (HTML + CSS + JS)
+鈹?  鈹斺攢鈹€ src-tauri/           鍚庣 (Rust)
+鈹斺攢鈹€ 鍙屽嚮杩愯.cmd              CLI 鍚姩鍣?
 ```
 
-GUI 采用 Tauri 架构：Rust 后端负责 GUI 壳子、进程编排和资源分发；下载实际由 PowerShell 端复用 `lib/` 完成。Rust 侧在编译时将 `lib/*.ps1` 与 `lang.json` 通过 `include_str!` 嵌入二进制，首次启动自动释放到磁盘（绿色优先，目录不可写时 fallback 到 `%LOCALAPPDATA%`）。前端通过 `invoke()` 调 Rust 命令，进度通过 Tauri event 实时回流到 ProgressBar。
+GUI 閲囩敤 Tauri 鏋舵瀯锛歊ust 鍚庣璐熻矗 GUI 澹冲瓙銆佽繘绋嬬紪鎺掑拰璧勬簮鍒嗗彂锛涗笅杞藉疄闄呯敱 PowerShell 绔鐢?`lib/` 瀹屾垚銆俁ust 渚у湪缂栬瘧鏃跺皢 `lib/*.ps1` 涓?`lang.json` 閫氳繃 `include_str!` 宓屽叆浜岃繘鍒讹紝棣栨鍚姩鑷姩閲婃斁鍒扮鐩橈紙缁胯壊浼樺厛锛岀洰褰曚笉鍙啓鏃?fallback 鍒?`%LOCALAPPDATA%`锛夈€傚墠绔€氳繃 `invoke()` 璋?Rust 鍛戒护锛岃繘搴﹂€氳繃 Tauri event 瀹炴椂鍥炴祦鍒?ProgressBar銆?
 
 ---
 
-## 🔧 从源码构建
+## 馃敡 浠庢簮鐮佹瀯寤?
 
 ### CLI
 
-无需构建，直接运行 `.\neko-down.ps1`。
+鏃犻渶鏋勫缓锛岀洿鎺ヨ繍琛?`.\neko-down.ps1`銆?
 
 ### GUI
 
-需要：
+闇€瑕侊細
 
-- [Rust](https://rustup.rs/)（rustup 一键装）
-- [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)（含"使用 C++ 的桌面开发"工作负载）
-- WebView2 运行时（Win10/11 自带）
+- [Rust](https://rustup.rs/)锛坮ustup 涓€閿锛?
+- [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)锛堝惈"浣跨敤 C++ 鐨勬闈㈠紑鍙?宸ヤ綔璐熻浇锛?
+- WebView2 杩愯鏃讹紙Win10/11 鑷甫锛?
 
 ```powershell
 cd gui-tauri
 cargo install tauri-cli --locked
-cargo tauri dev          # 开发模式（热重载）
-cargo tauri build        # 出 release .exe + NSIS 安装器
+cargo tauri dev          # 寮€鍙戞ā寮忥紙鐑噸杞斤級
+cargo tauri build        # 鍑?release .exe + NSIS 瀹夎鍣?
 ```
 
-构建产物在 `gui-tauri/src-tauri/target/release/`：
+鏋勫缓浜х墿鍦?`gui-tauri/src-tauri/target/release/`锛?
 
-- `nekodown-gui.exe` — 便携可执行
-- `bundle/nsis/NekoDown_*_x64-setup.exe` — NSIS 安装器
-
----
-
-## ❓ 常见问题
-
-### 双击 .cmd 后窗口闪退
-
-CLI 模式下：检查 `logs/` 里的日志，通常是 aria2 自动安装失败（首次运行需要联网）。手动安装：`winget install aria2.aria2`。
-
-### 下载提示 403 Forbidden
-
-NekoGAL 的 R2 存储有时对单一 IP 限速；脚本已配置浏览器级请求头。建议挂代理或换时段。
-
-### GUI 没反应 / 白屏
-
-检查 WebView2 是否安装：`Get-AppxPackage Microsoft.WebView2`。Win10 较老版本可能需要单独装一下：https://developer.microsoft.com/microsoft-edge/webview2/
-
-### 中日文文件名乱码
-
-`v3.0+` 强制 UTF-8。如果旧 Windows 还是乱码，去"区域设置 → 管理 → 更改系统区域设置"勾选"使用 Unicode UTF-8 提供全球语言支持"。
-
-### 想下载 NekoGAL 之外的 Cloudreve 网盘？
-
-支持。Parse-ShareLink 自动识别 `https://pan.xxx.com/s/xxxxx` 任何 Cloudreve v4 实例。
+- `nekodown-gui.exe` 鈥?渚挎惡鍙墽琛?
+- `bundle/nsis/NekoDown_*_x64-setup.exe` 鈥?NSIS 瀹夎鍣?
 
 ---
 
-## 📝 更新日志
+## 鉂?甯歌闂
 
-详见 [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases)。
+### 鍙屽嚮 .cmd 鍚庣獥鍙ｉ棯閫€
+
+CLI 妯″紡涓嬶細妫€鏌?`logs/` 閲岀殑鏃ュ織锛岄€氬父鏄?aria2 鑷姩瀹夎澶辫触锛堥娆¤繍琛岄渶瑕佽仈缃戯級銆傛墜鍔ㄥ畨瑁咃細`winget install aria2.aria2`銆?
+
+### 涓嬭浇鎻愮ず 403 Forbidden
+
+NekoGAL 鐨?R2 瀛樺偍鏈夋椂瀵瑰崟涓€ IP 闄愰€燂紱鑴氭湰宸查厤缃祻瑙堝櫒绾ц姹傚ご銆傚缓璁寕浠ｇ悊鎴栨崲鏃舵銆?
+
+### GUI 娌″弽搴?/ 鐧藉睆
+
+妫€鏌?WebView2 鏄惁瀹夎锛歚Get-AppxPackage Microsoft.WebView2`銆俉in10 杈冭€佺増鏈彲鑳介渶瑕佸崟鐙涓€涓嬶細https://developer.microsoft.com/microsoft-edge/webview2/
+
+### 涓棩鏂囨枃浠跺悕涔辩爜
+
+`v3.0+` 寮哄埗 UTF-8銆傚鏋滄棫 Windows 杩樻槸涔辩爜锛屽幓"鍖哄煙璁剧疆 鈫?绠＄悊 鈫?鏇存敼绯荤粺鍖哄煙璁剧疆"鍕鹃€?浣跨敤 Unicode UTF-8 鎻愪緵鍏ㄧ悆璇█鏀寔"銆?
+
+### 鎯充笅杞?NekoGAL 涔嬪鐨?Cloudreve 缃戠洏锛?
+
+鏀寔銆侾arse-ShareLink 鑷姩璇嗗埆 `https://pan.xxx.com/s/xxxxx` 浠讳綍 Cloudreve v4 瀹炰緥銆?
+
+---
+
+## 馃摑 鏇存柊鏃ュ織
+
+璇﹁
+### v3.5.0 (2026-11-30)
+
+- (TODO: fill release notes)
+ [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases)銆?
 
 
 ### v3.4.3 (2026-06-10)
 
-- ⏱️ **aria2 超时保护**：添加 `--timeout=60`、`--connect-timeout=30`，防止网络挂起导致下载无限卡住
-- ➕ **下载中追加任务**：解析新链接后可直接追加到当前下载队列，无需等待全部完成
-- 🔔 **卡住检测**：30 秒无进度更新自动提示"疑似卡住"
-- 🚪 **关闭提示**：退出弹窗增加小字提示"退出将终止所有正在进行的下载"
-- 🎨 **主题修复**：深浅色主题下按钮悬停颜色适配，文字始终清晰可读
-- 🐛 **空 path 修复**：Cloudreve API 返回的文件缺少 path 时自动构建 fallback，解决"参数不能为空"错误
+- 鈴憋笍 **aria2 瓒呮椂淇濇姢**锛氭坊鍔?`--timeout=60`銆乣--connect-timeout=30`锛岄槻姝㈢綉缁滄寕璧峰鑷翠笅杞芥棤闄愬崱浣?
+- 鉃?**涓嬭浇涓拷鍔犱换鍔?*锛氳В鏋愭柊閾炬帴鍚庡彲鐩存帴杩藉姞鍒板綋鍓嶄笅杞介槦鍒楋紝鏃犻渶绛夊緟鍏ㄩ儴瀹屾垚
+- 馃敂 **鍗′綇妫€娴?*锛?0 绉掓棤杩涘害鏇存柊鑷姩鎻愮ず"鐤戜技鍗′綇"
+- 馃毆 **鍏抽棴鎻愮ず**锛氶€€鍑哄脊绐楀鍔犲皬瀛楁彁绀?閫€鍑哄皢缁堟鎵€鏈夋鍦ㄨ繘琛岀殑涓嬭浇"
+- 馃帹 **涓婚淇**锛氭繁娴呰壊涓婚涓嬫寜閽偓鍋滈鑹查€傞厤锛屾枃瀛楀缁堟竻鏅板彲璇?
+- 馃悰 **绌?path 淇**锛欳loudreve API 杩斿洖鐨勬枃浠剁己灏?path 鏃惰嚜鍔ㄦ瀯寤?fallback锛岃В鍐?鍙傛暟涓嶈兘涓虹┖"閿欒
 
 ### v3.4.2 (2026-06-07)
 
-- 🔒 **移除自动更新**：关闭自动下载安装功能，改为提示用户前往 GitHub Releases 手动下载，消除未签名 EXE 执行的 RCE 风险
-- 🛡️ **安全加固**：`Sanitize-FileName` 增加 Unicode 全角斜杠过滤，Windows 保留名检查补全 `CLOCK$`/`COM0`/`LPT0`
+- 馃敀 **绉婚櫎鑷姩鏇存柊**锛氬叧闂嚜鍔ㄤ笅杞藉畨瑁呭姛鑳斤紝鏀逛负鎻愮ず鐢ㄦ埛鍓嶅線 GitHub Releases 鎵嬪姩涓嬭浇锛屾秷闄ゆ湭绛惧悕 EXE 鎵ц鐨?RCE 椋庨櫓
+- 馃洝锔?**瀹夊叏鍔犲浐**锛歚Sanitize-FileName` 澧炲姞 Unicode 鍏ㄨ鏂滄潬杩囨护锛學indows 淇濈暀鍚嶆鏌ヨˉ鍏?`CLOCK$`/`COM0`/`LPT0`
 
 ### v3.4.1 (2026-05-17)
 
-- 🐛 **修复自动更新崩溃**：重写 install_update，绕过签名验证崩溃
-- 🔧 **引入签名密钥**：NSIS 安装器添加签名，支持 /UPDATE 静默更新
-- 🎨 **分享信息显示修复**：长文件名溢出省略、grid 布局优化
+- 馃悰 **淇鑷姩鏇存柊宕╂簝**锛氶噸鍐?install_update锛岀粫杩囩鍚嶉獙璇佸穿婧?
+- 馃敡 **寮曞叆绛惧悕瀵嗛挜**锛歂SIS 瀹夎鍣ㄦ坊鍔犵鍚嶏紝鏀寔 /UPDATE 闈欓粯鏇存柊
+- 馃帹 **鍒嗕韩淇℃伅鏄剧ず淇**锛氶暱鏂囦欢鍚嶆孩鍑虹渷鐣ャ€乬rid 甯冨眬浼樺寲
 
 ### v3.4.0 (2026-05-17)
 
-- 🎉 **重复文件检测**：下载前自动检查输出路径，已有文件跳过
-- 🧹 **清除链接按钮**：Parse 旁新增 ✕ 按钮一键清空输入框
-- 🔒 **自动粘贴收紧**：限定 /s/ 后 4-8 位字母数字
-- 📦 **一键发版脚本**：新增 `scripts/bump-version.ps1`
+- 馃帀 **閲嶅鏂囦欢妫€娴?*锛氫笅杞藉墠鑷姩妫€鏌ヨ緭鍑鸿矾寰勶紝宸叉湁鏂囦欢璺宠繃
+- 馃Ч **娓呴櫎閾炬帴鎸夐挳**锛歅arse 鏃佹柊澧?鉁?鎸夐挳涓€閿竻绌鸿緭鍏ユ
+- 馃敀 **鑷姩绮樿创鏀剁揣**锛氶檺瀹?/s/ 鍚?4-8 浣嶅瓧姣嶆暟瀛?
+- 馃摝 **涓€閿彂鐗堣剼鏈?*锛氭柊澧?`scripts/bump-version.ps1`
 
-> 更早版本详见 [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases)。
-
----
-
-## ⚠️ 注意
-
-- Cloudreve 临时下载链接约 1 小时有效，脚本自动刷新
-- 部分杀毒软件可能误报 PowerShell 脚本，请添加信任
-- 版权归原作者，本工具仅供下载自己有权访问的内容
+> 鏇存棭鐗堟湰璇﹁ [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases)銆?
 
 ---
 
-**Made with 🐾 for the [NekoGAL](https://www.nekogal.com/) community.**
+## 鈿狅笍 娉ㄦ剰
+
+- Cloudreve 涓存椂涓嬭浇閾炬帴绾?1 灏忔椂鏈夋晥锛岃剼鏈嚜鍔ㄥ埛鏂?
+- 閮ㄥ垎鏉€姣掕蒋浠跺彲鑳借鎶?PowerShell 鑴氭湰锛岃娣诲姞淇′换
+- 鐗堟潈褰掑師浣滆€咃紝鏈伐鍏蜂粎渚涗笅杞借嚜宸辨湁鏉冭闂殑鍐呭
+
+---
+
+**Made with 馃惥 for the [NekoGAL](https://www.nekogal.com/) community.**
