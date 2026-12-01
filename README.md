@@ -97,7 +97,10 @@ https://pan.xxx.com/s/xxxxx        (任何 Cloudreve v4 实例)
   "checkDiskSpace": true,
   "minFreeSpaceGB": 2,
   "proxy": "",
-  "language": "auto"
+  "language": "auto",
+  "soundEnabled": true,
+  "closeAction": "ask",
+  "rememberCloseAction": false
 }
 ```
 
@@ -105,10 +108,17 @@ https://pan.xxx.com/s/xxxxx        (任何 Cloudreve v4 实例)
 |---|---|---|
 | `defaultOutputDir` | 默认下载目录 | `<安装目录>/downloads` |
 | `defaultConnections` | aria2 每文件连接数（aria2 上限 16） | `16` |
-| `maxParallelDownloads` | 同时下载的文件数（GUI） | `3` |
+| `maxParallelDownloads` | 同时下载的文件数（GUI，上限 16） | `3` |
+| `autoRetry` | 失败后是否自动重试 | `true` |
 | `maxRetries` | 失败重试次数 | `3` |
+| `logEnabled` | 是否写 `logs/` | `true` |
+| `checkDiskSpace` | 下载前检查可用空间 | `true` |
+| `minFreeSpaceGB` | 空间低于此值则拒绝下载 | `2` |
 | `proxy` | HTTP 代理 | `""` |
 | `language` | `auto` / `zh-CN` / `en-US` | `auto` |
+| `soundEnabled` | 完成/失败音效 | `true` |
+| `closeAction` | 点关闭按钮时：`ask` 每次询问 / `tray` 最小化到托盘 / `exit` 直接退出 | `ask` |
+| `rememberCloseAction` | 记住关闭选择，下次不再弹窗 | `false` |
 
 GUI 内的设置面板会以图形化形式同步这份配置。
 
@@ -118,9 +128,9 @@ GUI 内的设置面板会以图形化形式同步这份配置。
 
 ```
 NekoDown/
-├── neko-down.ps1            CLI 入口（225 行薄壳，dot-source lib/*）
+├── neko-down.ps1            CLI 入口（268 行薄壳，dot-source lib/*）
 ├── config.json              共享配置
-├── lang.json                中英双语字典（125 keys）
+├── lang.json                中英双语字典（181 keys）
 ├── lib/
 │   ├── core.ps1             下载核心（API、aria2、Start-FileDownload）
 │   ├── i18n.ps1             本地化（L 函数 + lang.json 加载）

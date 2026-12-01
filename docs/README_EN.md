@@ -97,7 +97,10 @@ Edit `config.json` (shared by GUI and CLI):
   "checkDiskSpace": true,
   "minFreeSpaceGB": 2,
   "proxy": "",
-  "language": "auto"
+  "language": "auto",
+  "soundEnabled": true,
+  "closeAction": "ask",
+  "rememberCloseAction": false
 }
 ```
 
@@ -105,10 +108,17 @@ Edit `config.json` (shared by GUI and CLI):
 |-------|-------------|---------|
 | `defaultOutputDir` | Default download directory | `<install dir>/downloads` |
 | `defaultConnections` | aria2 connections per file (aria2 caps this at 16) | `16` |
-| `maxParallelDownloads` | Files downloaded at the same time (GUI) | `3` |
+| `maxParallelDownloads` | Files downloaded at the same time (GUI, caps at 16) | `3` |
+| `autoRetry` | Retry automatically after a failure | `true` |
 | `maxRetries` | Number of retry attempts | `3` |
+| `logEnabled` | Write to `logs/` | `true` |
+| `checkDiskSpace` | Verify free space before downloading | `true` |
+| `minFreeSpaceGB` | Refuse to start when free space is below this | `2` |
 | `proxy` | HTTP proxy | `""` |
 | `language` | `auto` / `zh-CN` / `en-US` | `auto` |
+| `soundEnabled` | Completion / failure sound effects | `true` |
+| `closeAction` | On close: `ask` every time / `tray` minimise to tray / `exit` quit | `ask` |
+| `rememberCloseAction` | Remember the close choice and skip the dialog next time | `false` |
 
 The GUI settings panel mirrors this configuration in a graphical form.
 
@@ -118,9 +128,9 @@ The GUI settings panel mirrors this configuration in a graphical form.
 
 ```
 NekoDown/
-├── neko-down.ps1            CLI entry (thin 225-line wrapper, dot-sources lib/*)
+├── neko-down.ps1            CLI entry (thin 268-line wrapper, dot-sources lib/*)
 ├── config.json              Shared configuration
-├── lang.json                Bilingual dictionary (125 keys)
+├── lang.json                Bilingual dictionary (181 keys)
 ├── lib/
 │   ├── core.ps1             Download core (API, aria2, Start-FileDownload)
 │   ├── i18n.ps1             Localisation (L function + lang.json loader)
