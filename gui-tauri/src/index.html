@@ -61,15 +61,17 @@
       </div>
     </div>
     <main class="app">
-      <div id="update-banner" class="update-banner hidden">
-        <span class="update-text">发现新版本 <span id="update-version"></span></span>
-        <div class="update-actions" id="update-actions">
-          <button id="update-now-btn" class="btn btn-primary btn-small" data-i18n="update_now">去 GitHub 下载</button>
-          <button id="update-later-btn" class="btn btn-ghost btn-small" data-i18n="update_later">稍后再说</button>
-        </div>
-      </div>
-
       <header class="topbar">
+        <!-- In-flow inside the topbar (NOT absolutely positioned): the old
+             floating banner landed right on top of the lang/settings/theme
+             buttons and blocked them. In flow it pushes content down instead. -->
+        <div id="update-banner" class="update-banner hidden">
+          <span class="update-text"><span data-i18n="update_found">发现新版本</span> <span id="update-version"></span></span>
+          <div class="update-actions" id="update-actions">
+            <button id="update-now-btn" class="btn btn-primary btn-small" data-i18n="update_now">去 GitHub 下载</button>
+            <button id="update-later-btn" class="btn btn-ghost btn-small" data-i18n="update_later">稍后再说</button>
+          </div>
+        </div>
         <div class="brand">
           <span class="brand-mark"><svg width="24" height="24"><use href="#i-cat"/></svg></span>
           <span class="brand-name">NekoDown</span>

@@ -308,12 +308,11 @@ body, .titlebar, .panel, .footer, .share-info, .modal-card, .exit-card,
 }
 
 /* ===== Update banner ===== */
+/* In-flow banner: lives inside .topbar (flex column) and pushes content down.
+   The previous absolute-positioned overlay landed directly on top of the
+   lang/settings/theme buttons (verified: banner y=42-90 vs buttons y=54-86),
+   making all three unclickable whenever an update was available. */
 .update-banner {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  right: 16px;
-  z-index: 100;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -405,6 +404,10 @@ body, .titlebar, .panel, .footer, .share-info, .modal-card, .exit-card,
 
 /* ===== Link row ===== */
 .link-row { display: flex; gap: 8px; align-items: center; }
+/* Reserve the width of the widest label ("Parsing…" / "解析中…") so the
+   idle -> parsing relabel does not reflow the row. Measured before the fix:
+   60px -> 147px, shifting every control left of it by 88px mid-click. */
+#parse-btn { min-width: 92px; }
 .link-input {
   flex: 1;
   min-width: 0;
@@ -665,12 +668,52 @@ body[data-theme="dark"] .btn-danger:hover { color: #2a1114; }
   transform: translateY(-1px);
   box-shadow: var(--shadow-xs);
 }
+/* Custom-drawn checkbox: 24px hit area (WCAG 2.2 target-size floor) around a
+   14px visual box. Native appearance:auto checkboxes ignore padding, so the
+   only way to grow the hit area without growing the tick is to draw it.
+   Side benefit: the box now follows theme tokens instead of the platform
+   accent rendering, which clashed with the glass surfaces. The whole row is
+   also clickable as a coarse-pointer fallback. */
 .file-row input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
-  border-radius: 5px;
-  accent-color: var(--accent);
+  appearance: none;
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: none;
+  background: none;
   cursor: pointer;
+  position: relative;
+  flex: none;
+}
+.file-row input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--control);
+  transition: background .15s var(--ease), border-color .15s var(--ease);
+}
+.file-row input[type="checkbox"]:hover::before { border-color: var(--accent); }
+.file-row input[type="checkbox"]:checked::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.file-row input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  left: 9.5px;
+  top: 6.5px;
+  width: 5px;
+  height: 8.5px;
+  border: solid var(--on-accent);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg);
+}
+.file-row input[type="checkbox"]:focus-visible { outline: none; }
+.file-row input[type="checkbox"]:focus-visible::before {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .file-name {
   font-size: 12.5px;
@@ -765,7 +808,9 @@ body[data-theme="dark"] .btn-danger:hover { color: #2a1114; }
   border: none;
   color: var(--muted);
   cursor: pointer;
-  padding: 3px 5px;
+  /* Padding sized so the hit area reaches the 24px WCAG floor (was 19x18).
+     The glyph stays small; only the clickable box grows. */
+  padding: 6px 8px;
   font-size: 12px;
   line-height: 1;
   border-radius: var(--r-pill);

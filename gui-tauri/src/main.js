@@ -118,6 +118,13 @@ function fmtSize(n) {
   return v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2) + " " + u[i];
 }
 function fmtSpeed(bps) { return fmtSize(bps) + "/s"; }
+// mm:ss, or h:mm:ss once the wait crosses an hour (multi-GB shares do).
+function fmtDuration(sec) {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const p = (n) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+}
 
 function $(id) { return document.getElementById(id); }
 
@@ -507,9 +514,67 @@ function showExitConfirm() {
     }
   }
   $("exit-confirm-overlay").classList.add("active");
+  // Focus the SAFE action by default — Enter should minimize to tray, not kill
+  // running downloads.
+  enterModal($("exit-confirm-overlay"), "exit-action-tray");
 }
 function hideExitConfirm() {
   $("exit-confirm-overlay").classList.remove("active");
+  exitModal();
+}
+
+/* ===== Modal focus management =====
+   Before: opening a dialog left focus on <body> and all ~29 background
+   controls stayed reachable via Tab (measured in the UX walk). Now: the
+   background goes inert, Tab cycles inside the dialog only, a sensible
+   control receives focus on open, and focus returns to the opener on close. */
+const MODAL_FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const modalState = { lastFocused: null, overlay: null };
+
+function modalTrapKeydown(e) {
+  if (e.key !== "Tab") return;
+  const overlay = modalState.overlay;
+  if (!overlay) return;
+  const items = [...overlay.querySelectorAll(MODAL_FOCUSABLE)]
+    .filter((el) => el.getClientRects().length > 0);
+  if (items.length === 0) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (e.shiftKey && (active === first || !overlay.contains(active))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (active === last || !overlay.contains(active))) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+function enterModal(overlay, firstFocusId) {
+  // Only one modal is ever open at a time in this app; ignore re-entry.
+  if (modalState.overlay) return;
+  modalState.lastFocused = document.activeElement;
+  modalState.overlay = overlay;
+  document.addEventListener("keydown", modalTrapKeydown);
+  for (const bg of document.querySelectorAll(".titlebar, .app")) {
+    if ("inert" in bg) bg.inert = true;
+  }
+  const target = (firstFocusId && document.getElementById(firstFocusId)) ||
+    overlay.querySelector(MODAL_FOCUSABLE);
+  if (target) target.focus();
+}
+
+function exitModal() {
+  if (!modalState.overlay) return;
+  document.removeEventListener("keydown", modalTrapKeydown);
+  for (const bg of document.querySelectorAll(".titlebar, .app")) {
+    if ("inert" in bg) bg.inert = false;
+  }
+  const back = modalState.lastFocused;
+  modalState.overlay = null;
+  modalState.lastFocused = null;
+  if (back && back.isConnected && typeof back.focus === "function") back.focus();
 }
 
 /* ===== Update Notifier ===== */
@@ -582,7 +647,11 @@ async function onParse() {
   if (!link) { setStatus("parse_error", "error"); return; }
   const parseBtn = $("parse-btn");
   parseBtn.disabled = true;
-  parseBtn.textContent = t("parsing");
+  // Short in-button label (the status bar carries the full "正在解析分享链接...").
+  // Combined with the CSS min-width on #parse-btn this keeps the button the
+  // same width idle/parsing, so the whole link row stops jumping 88px sideways
+  // every time the user hits Parse.
+  parseBtn.textContent = t("parsing_short");
   $("download-btn").disabled = true;
   setStatus("parsing");
   try {
@@ -1107,7 +1176,14 @@ function updateOverallStats() {
     cur += v.cur; total += v.total; speed += v.speed;
   });
   const pct = total > 0 ? Math.floor((cur / total) * 100) : 0;
-  el.textContent = `${t("total_progress")} ${pct}% • ${fmtSpeed(speed)}`;
+  // ETA from the aggregate numbers we already have. The lang key existed from
+  // day one but was never rendered — on a 4.5 GB iso the user could only watch
+  // a percentage crawl with no sense of how long was left. Hidden while speed
+  // is 0 (start of transfer / stall) to avoid showing a bogus "∞"/jumping 0s.
+  const eta = (speed > 0 && total > cur)
+    ? ` • ${t("eta")} ${fmtDuration((total - cur) / speed)}`
+    : "";
+  el.textContent = `${t("total_progress")} ${pct}% • ${fmtSpeed(speed)}${eta}`;
   el.classList.remove("hidden");
 }
 
@@ -1310,9 +1386,11 @@ async function openSettings() {
   $("cfg-sound").checked       = cfg.soundEnabled ?? true;
   $("settings-msg").textContent = "";
   $("settings-overlay").classList.add("active");
+  enterModal($("settings-overlay"), "cfg-language");
 }
 function closeSettings() {
   $("settings-overlay").classList.remove("active");
+  exitModal();
 }
 async function applySettings() {
   // Merge onto the existing config so unrelated fields (e.g. rememberCloseAction
