@@ -204,6 +204,7 @@ See [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases).
 - 💾 **GUI disk-space check**: previously only the CLI checked free space; the GUI download path now does too and reports a clear error instead of failing silently
 - 📈 **Instant speed readout**: was a whole-session average, badly wrong during ramp-up; now a sliding-window instantaneous value with exponential smoothing
 - 🩹 **Stall-detection crash fix**: the stalled check referenced a `li` variable that does not exist in that scope (only `row` does), throwing a ReferenceError that aborted the whole scan
+- 🖱️ **Interaction polish** (verified with a headless walk of 9 scenarios × both themes): the update banner is now in-flow instead of floating over the language/settings/theme buttons; the parse button has a fixed width so switching to "Parsing…" no longer reflows the row; modals get a focus trap (Tab cycling, focus-on-open, focus-restore-on-close, and the exit dialog defaults to the safe "minimize to tray"); overall progress now shows an ETA; per-row cancel/retry buttons and the file checkbox meet the 24px WCAG target-size floor
 - 🧹 **Event leak fix**: finished download processes never called `Unregister-Event` / `Dispose()`, so long batch runs accumulated event subscriptions
 - 🧹 **Dead code removed**: dropped `setup_job_object` (40 lines, disabled by an lto + opt-level=s conflict) plus the unused `reqwest` and `windows` dependencies
 
