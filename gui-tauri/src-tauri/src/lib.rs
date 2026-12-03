@@ -342,37 +342,59 @@ fn validate_url_safe(url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Resolve a share link into its file list.
+///
+/// MUST be `async` + `spawn_blocking`. A plain sync command is dispatched
+/// inline by the IPC handler (tauri-macros `body_blocking`), and on Windows
+/// that handler runs on the UI thread. The bridge spawns PowerShell and waits
+/// on `cmd.output()` for the whole round-trip — measured 2.3-4.9s on a live
+/// share — during which the window message pump cannot run. The user sees the
+/// app "freeze" (and Windows may flag it Not Responding) the moment they click
+/// anywhere, exactly matching the reported symptom.
+///
+/// `spawn_blocking` (not merely `async`) matters: the body is a blocking wait,
+/// so running it on a tokio worker would starve the async tasks that share that
+/// pool — notably the updater's chunked download. This mirrors `start_download`,
+/// which likewise offloads child-process work off the command thread.
 #[tauri::command]
-fn parse_share(link: String) -> Result<Value, String> {
+async fn parse_share(link: String) -> Result<Value, String> {
+    // Cheap validation up front so a bad link fails fast without spawning.
     validate_url_safe(&link)?;
     let bridge = bridge_path()?;
-    let mut cmd = Command::new("powershell");
-    cmd.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy", "Bypass",
-        "-File", bridge.to_str().ok_or("bad bridge path")?,
-        "-Action", "parse",
-        "-ShareLink", &link,
-    ])
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped());
-    set_no_window(&mut cmd);
-    let output = cmd.output()
-        .map_err(|e| format!("failed to spawn powershell: {}", e))?;
+    let bridge = bridge.to_str().ok_or("bad bridge path")?.to_string();
 
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = Command::new("powershell");
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy", "Bypass",
+            "-File", &bridge,
+            "-Action", "parse",
+            "-ShareLink", &link,
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+        set_no_window(&mut cmd);
+        let output = cmd.output()
+            .map_err(|e| format!("failed to spawn powershell: {}", e))?;
 
-    // The bridge prints exactly one JSON line on stdout. Take the last
-    // non-empty line so any unexpected chatter doesn't trip the parser.
-    let payload = stdout
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .last()
-        .ok_or_else(|| format!("empty stdout. stderr=\n{}", stderr))?;
-    serde_json::from_str::<Value>(payload)
-        .map_err(|e| format!("invalid JSON from bridge: {}\npayload={}\nstderr={}", e, payload, stderr))
+        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+
+        // The bridge prints exactly one JSON line on stdout. Take the last
+        // non-empty line so any unexpected chatter doesn't trip the parser.
+        let payload = stdout
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .last()
+            .ok_or_else(|| format!("empty stdout. stderr=\n{}", stderr))?;
+        serde_json::from_str::<Value>(payload).map_err(|e| {
+            format!("invalid JSON from bridge: {}\npayload={}\nstderr={}", e, payload, stderr)
+        })
+    })
+    .await
+    .map_err(|e| format!("parse task panicked: {}", e))?
 }
 
 #[tauri::command]
@@ -1080,29 +1102,42 @@ async fn install_update(app: AppHandle) -> Result<String, String> {
 }
 
 
+/// Load translated UI strings.
+///
+/// `async` + `spawn_blocking` for the same reason as `parse_share`: when the
+/// caller passes `lang: "auto"`, `resolve_language` populates `AUTO_LANG` via
+/// `detect_auto_language`, which shells out to `powershell (Get-UICulture).Name`.
+/// That is a ~900ms blocking wait (PowerShell/.NET cold start), and a sync
+/// command would spend it on the UI thread — freezing the window on first
+/// launch. `OnceLock` means it happens only once per process, but once is
+/// enough to be noticeable while the window is coming up.
 #[tauri::command]
-fn get_lang_strings(lang: String) -> Result<Value, String> {
-    let root = find_project_root().map_err(|e| e.to_string())?;
-    let lang_path = root.join("lang.json");
-    let raw = read_utf8_file(&lang_path)?;
-    eprintln!("[get_lang_strings] read {} bytes", raw.len());
-    if raw.trim().is_empty() {
-        eprintln!("[get_lang_strings] file empty");
-        return Err("lang.json is empty".to_string());
-    }
-    let json: Value = serde_json::from_str(&raw).map_err(|e| {
-        eprintln!("[get_lang_strings] JSON parse error: {}", e);
-        e.to_string()
-    })?;
-    let resolved = resolve_language(&lang);
-    let strings = json.get(&resolved)
-        .or_else(|| json.get("en-US"))
-        .cloned()
-        .ok_or_else(|| format!("language '{}' not found in lang.json", resolved))?;
-    Ok(serde_json::json!({
-        "lang": resolved,
-        "strings": strings,
-    }))
+async fn get_lang_strings(lang: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = find_project_root().map_err(|e| e.to_string())?;
+        let lang_path = root.join("lang.json");
+        let raw = read_utf8_file(&lang_path)?;
+        eprintln!("[get_lang_strings] read {} bytes", raw.len());
+        if raw.trim().is_empty() {
+            eprintln!("[get_lang_strings] file empty");
+            return Err("lang.json is empty".to_string());
+        }
+        let json: Value = serde_json::from_str(&raw).map_err(|e| {
+            eprintln!("[get_lang_strings] JSON parse error: {}", e);
+            e.to_string()
+        })?;
+        let resolved = resolve_language(&lang);
+        let strings = json.get(&resolved)
+            .or_else(|| json.get("en-US"))
+            .cloned()
+            .ok_or_else(|| format!("language '{}' not found in lang.json", resolved))?;
+        Ok(serde_json::json!({
+            "lang": resolved,
+            "strings": strings,
+        }))
+    })
+    .await
+    .map_err(|e| format!("lang task panicked: {}", e))?
 }
 
 // NOTE on orphaned aria2c processes: a Win32 Job Object with
