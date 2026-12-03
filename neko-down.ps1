@@ -12,6 +12,12 @@
 
 .PARAMETER ShareLink
     Cloudreve share link (optional, will prompt if not provided).
+    Password-protected shares may embed the code as a trailing path segment
+    (https://host/s/<id>/<password>), which is parsed automatically.
+
+.PARAMETER SharePassword
+    Extraction code / share password. Only needed when the link does not carry
+    one; otherwise you are prompted interactively.
 
 .PARAMETER OutputDir
     Download directory (overrides config).
@@ -24,11 +30,15 @@
 
 .EXAMPLE
     .\neko-down.ps1 -ShareLink "https://pan.nekogal.top/s/yE4u7"
+
+.EXAMPLE
+    .\neko-down.ps1 -ShareLink "https://share.nekogal.top/s/QQyu6/7grxy0xo"
 #>
 
 [CmdletBinding()]
 param(
     [string]$ShareLink = "",
+    [string]$SharePassword = "",
     [string]$OutputDir = "",
     [int]$Aria2Connections = 0
 )
@@ -115,8 +125,11 @@ try {
     if (-not $parsed) { Write-Err (L "invalid_link"); exit 1 }
     $shareId = $parsed.ShareId
     $domain = $parsed.Domain
+    # 提取码优先级：命令行参数 > 链接里带的
+    $sharePwd = if ($SharePassword) { $SharePassword } else { $parsed.Password }
     Write-Info "$(L "share_id"): $shareId"
     Write-Info "$(L "domain"): $domain"
+    if ($sharePwd) { Write-Info (L "share_password_used") }
     Write-Host ""
 
     Write-Info (L "parsing_link")
@@ -132,8 +145,33 @@ try {
     }
 
     Write-Info (L "parsing_link")
-    $files = Expand-FileList -shareId $shareId -domain $domain
-    if (-not $files -or $files.Count -eq 0) { Write-Err (L "no_files_found"); exit 1 }
+    Set-ShareError 0 ""
+    $files = Expand-FileList -shareId $shareId -domain $domain -password $sharePwd
+
+    # 分享需要提取码（40069）时交互式索取，而不是笼统报「未找到文件」。
+    # 最多重试 3 次，避免密码打错时无限循环。
+    $tries = 0
+    while ((-not $files -or $files.Count -eq 0) -and
+           ($script:ShareErrorCode -eq 40069 -or (-not $sharePwd -and $info -and $info.password_protected)) -and
+           $tries -lt 3) {
+        $tries++
+        Write-Host ""
+        if ($sharePwd) { Write-Warn (L "share_password_incorrect") } else { Write-Info (L "share_password_required") }
+        $sharePwd = Read-Host (L "prompt_share_password")
+        if (-not $sharePwd) { Write-Err (L "share_password_required"); exit 1 }
+        Set-ShareError 0 ""
+        $files = Expand-FileList -shareId $shareId -domain $domain -password $sharePwd
+    }
+
+    if (-not $files -or $files.Count -eq 0) {
+        if ($script:ShareErrorCode -ne 0) {
+            Write-Err (L "no_files_found")
+            Write-Err "Cloudreve API: code=$($script:ShareErrorCode) msg=$($script:ShareErrorMsg)"
+        } else {
+            Write-Err (L "no_files_found")
+        }
+        exit 1
+    }
 
     if ($files.Count -eq 1) {
         $selected = @($files[0])

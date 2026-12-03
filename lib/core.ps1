@@ -228,22 +228,60 @@ function Test-DiskSpace {
 }
 
 # ==================== Share link parser ====================
+# Cloudreve 的分享 URL 有三种形态，其中两种可以携带「提取码」：
+#   https://host/s/<id>            公开分享
+#   https://host/s/<id>/<pwd>      带提取码（浏览器地址栏形式）
+#   cloudreve://<id>:<pwd>@share/  带提取码（内部 URI 形式，常被整体 URL 编码后粘贴）
+#
+# 提取码必须编进后续每个 API 请求的 URI authority（`id:pwd@share`）。
+# 历史版本只取 <id>，对带提取码的分享会得到 API 错误码 40069
+# (Incorrect share password)，再被上层笼统翻译成「未找到文件」——
+# 既下载不了，又误导排查方向。
 function Parse-ShareLink {
     param([string]$link)
     $link = $link.Trim()
-    if ($link -match 'https?://[^/]+/s/([a-zA-Z0-9]+)') {
-        return @{ ShareId = $matches[1]; Domain = ($link -split '/s/')[0] }
+
+    # /s/<id>[/<pwd>] — domain 用捕获组而非 split，避免 path 里再出现 '/s/' 时被切错
+    if ($link -match '^(https?://[^/]+)/s/([a-zA-Z0-9]+)(?:/([a-zA-Z0-9]+))?') {
+        return @{ ShareId = $matches[2]; Password = $matches[3]; Domain = $matches[1] }
     }
+    # cloudreve%3A%2F%2F<id>[%3A<pwd>]%40share — 解码后再拆 id / pwd
     if ($link -match 'cloudreve%3A%2F%2F([a-zA-Z0-9%:]+)%40share') {
-        $shareId = [System.Uri]::UnescapeDataString($matches[1])
+        $decoded = [System.Uri]::UnescapeDataString($matches[1])
+        $parts = $decoded -split ':', 2
         $domain = "https://pan.nekogal.top"
         if ($link -match 'https?://[^/]+') { $domain = $matches[0] }
-        return @{ ShareId = $shareId; Domain = $domain }
+        return @{ ShareId = $parts[0]; Password = $parts[1]; Domain = $domain }
     }
-    if ($link -match '^([a-zA-Z0-9]{6,})$') {
-        return @{ ShareId = $matches[1]; Domain = "https://pan.nekogal.top" }
+    # 裸 ID（可选跟一个提取码，空格或冒号分隔）
+    if ($link -match '^([a-zA-Z0-9]{6,})(?:[\s:]+([a-zA-Z0-9]+))?$') {
+        return @{ ShareId = $matches[1]; Password = $matches[2]; Domain = "https://pan.nekogal.top" }
     }
     return $null
+}
+
+# 构造 cloudreve:// URI。提取码放在 authority 的 password 位（`id:pwd@host`），
+# 这是 Cloudreve 官方前端的编码方式，已对 share.nekogal.top 实测确认。
+#
+# 注意 ${var} 花括号是必需的：PowerShell 中 "$shareId:$password" 会把
+# "shareId:" 解析成 drive-qualified 变量名，得到空串。
+function New-ShareUri {
+    param([string]$shareId, [string]$password, [string]$path = "/")
+    if ($password) {
+        return "cloudreve://${shareId}:${password}@share${path}"
+    }
+    return "cloudreve://${shareId}@share${path}"
+}
+
+# 记录最近一次 API 返回的业务错误，供调用方区分「真没文件」与「提取码问题」。
+# 40069 = IncorrectPassword（Cloudreve 枚举名，见其前端 bundle）。
+$script:ShareErrorCode = 0
+$script:ShareErrorMsg  = ""
+
+function Set-ShareError {
+    param($code, [string]$msg)
+    $script:ShareErrorCode = [int]$code
+    $script:ShareErrorMsg  = [string]$msg
 }
 
 # ==================== Cloudreve API ====================
@@ -270,11 +308,12 @@ function Get-ShareInfo {
 }
 
 function Get-FileList {
-    param([string]$shareId, [string]$domain)
-    $uri = [System.Uri]::EscapeDataString("cloudreve://$shareId@share/")
+    param([string]$shareId, [string]$domain, [string]$password = "")
+    $uri = [System.Uri]::EscapeDataString((New-ShareUri -shareId $shareId -password $password -path "/"))
     try {
         $r = Invoke-RestMethod -Uri "$domain/api/v4/file?uri=$uri" -TimeoutSec 30
         if ($r.code -eq 0) { return $r.data }
+        Set-ShareError $r.code $r.msg
     } catch { Write-Warn "Failed to get file list: $_" }
     return $null
 }
@@ -291,30 +330,36 @@ function Get-DownloadUrl {
 }
 
 function Expand-FileList {
-    param([string]$shareId, [string]$domain, [string]$basePath = "")
+    param([string]$shareId, [string]$domain, [string]$password = "", [string]$basePath = "")
     $results = @()
     $uriSuffix = if ($basePath) { "/$basePath/" } else { "/" }
-    $uri = [System.Uri]::EscapeDataString("cloudreve://$shareId@share$uriSuffix")
+    $uri = [System.Uri]::EscapeDataString((New-ShareUri -shareId $shareId -password $password -path $uriSuffix))
     try {
         $r = Invoke-RestMethod -Uri "$domain/api/v4/file?uri=$uri" -TimeoutSec 30
         if ($r.code -eq 0 -and $r.data -and $r.data.files) {
             foreach ($f in $r.data.files) {
                 if ($f.type -eq 1) {
                     $subPath = if ($basePath) { "$basePath/$($f.name)" } else { $f.name }
-                    $subFiles = Expand-FileList -shareId $shareId -domain $domain -basePath $subPath
+                    $subFiles = Expand-FileList -shareId $shareId -domain $domain -password $password -basePath $subPath
                     $results += $subFiles
                 } else {
                     if ($basePath) {
                         $f | Add-Member -NotePropertyName '_relativePath' -NotePropertyValue $basePath -Force
                     }
-                    # Ensure path is set for files that don't have it from the API
+                    # API 对带提取码的分享返回的 path 已内嵌提取码，直接沿用；
+                    # 仅当它缺失时才自行拼接（New-ShareUri 保证格式一致）。
                     if (-not $f.path) {
                         $filePath = if ($basePath) { "$basePath/$($f.name)" } else { $f.name }
-                        $f | Add-Member -NotePropertyName 'path' -NotePropertyValue "cloudreve://$shareId@share/$filePath" -Force
+                        $f | Add-Member -NotePropertyName 'path' -NotePropertyValue (New-ShareUri -shareId $shareId -password $password -path "/$filePath") -Force
                     }
                     $results += $f
                 }
             }
+        } elseif ($r.code -ne 0) {
+            # 关键：不能让调用方把「提取码错误」误判成「没有文件」。
+            # 40069 = Incorrect share password（未提供或提供错误）。
+            Set-ShareError $r.code $r.msg
+            Write-Warn "Share API error code=$($r.code) msg=$($r.msg) (basePath='$basePath')"
         }
     } catch { Write-Warn "Failed to expand directory '$basePath': $_" }
     return ,$results

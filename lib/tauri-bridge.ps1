@@ -65,14 +65,29 @@ if ($Action -eq "parse") {
     if (-not $ShareLink) { Emit-Json @{ ok=$false; error="no_link" }; exit 1 }
     $parsed = Parse-ShareLink -link $ShareLink
     if (-not $parsed) { Emit-Json @{ ok=$false; error="invalid_link" }; exit 1 }
+    Set-ShareError 0 ""
     $info = Get-ShareInfo -shareId $parsed.ShareId -domain $parsed.Domain
-    $files = Expand-FileList -shareId $parsed.ShareId -domain $parsed.Domain
-    if (-not $files -or $files.Count -eq 0) { Emit-Json @{ ok=$false; error="no_files_found" }; exit 1 }
+    $files = Expand-FileList -shareId $parsed.ShareId -domain $parsed.Domain -password $parsed.Password
+    if (-not $files -or $files.Count -eq 0) {
+        # 区分三种失败，否则用户只会看到笼统的「未找到文件」（这正是本次 bug 的表现）：
+        #   40069 分享需要提取码 / 提取码错误 -> 可操作，提示用户补提取码
+        #   info.password_protected 且没给码   -> 同上，链接里没带出来
+        #   其他                              -> 真的没文件或分享已过期
+        $needPwd = ($script:ShareErrorCode -eq 40069) -or
+                   (-not $parsed.Password -and $info -and $info.password_protected)
+        if ($needPwd) {
+            $err = if ($parsed.Password) { "share_password_incorrect" } else { "share_password_required" }
+            Emit-Json @{ ok=$false; error=$err; shareId=$parsed.ShareId }
+        } else {
+            Emit-Json @{ ok=$false; error="no_files_found" }
+        }
+        exit 1
+    }
     $entries = @()
     foreach ($f in $files) {
         $filePath = [string]$f.path
         if (-not $filePath) {
-            $filePath = "cloudreve://$($parsed.ShareId)@share/$($f.name)"
+            $filePath = New-ShareUri -shareId $parsed.ShareId -password $parsed.Password -path "/$($f.name)"
         }
         $entries += @{
             name = [string]$f.name
