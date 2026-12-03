@@ -19,6 +19,8 @@
 - 🚀 **多线程加速**：aria2 多连接下载，每文件 1-16 连接，GUI 可并行下载多个文件
 - 📦 **自动安装 aria2**：首次运行自动下载到 `tools/aria2/`，无需手动配置
 - 🌍 **中英双语**：默认按系统语言切换，可手动指定 `zh-CN` / `en-US`
+- 🔑 **提取码分享**：支持带提取码的分享链接（`/s/<id>/<提取码>`），缺码/错码时明确提示，不再误报「未找到文件」
+- 🔁 **一键更新**：应用内检查新版 → 下载进度条 → minisign 验签 → 静默安装自动重启；失败自动降级打开 Releases 页，支持 Windows 系统代理
 - 🔄 **断点续传**：检测 `.aria2` 控制文件，中断后自动恢复
 - 🛡️ **安全文件名**：自动替换 Windows 非法字符与保留名（CON/PRN…）
 - 💾 **磁盘空间检查**：下载前自动验证可用空间
@@ -60,6 +62,7 @@
 
 ```
 https://pan.nekogal.top/s/xxxxx
+https://pan.nekogal.top/s/xxxxx/yyyy    (带提取码的分享)
 https://pan.nekogal.top/home?path=cloudreve%3A%2F%2Fxxxxx%40share
 https://share.nekogal.top/home?path=cloudreve%3A%2F%2Fxxxxx%40share
 https://pan.xxx.com/s/xxxxx        (任何 Cloudreve v4 实例)
@@ -128,9 +131,9 @@ GUI 内的设置面板会以图形化形式同步这份配置。
 
 ```
 NekoDown/
-├── neko-down.ps1            CLI 入口（268 行薄壳，dot-source lib/*）
+├── neko-down.ps1            CLI 入口（306 行薄壳，dot-source lib/*）
 ├── config.json              共享配置
-├── lang.json                中英双语字典（181 keys）
+├── lang.json                中英双语字典（194 keys）
 ├── lib/
 │   ├── core.ps1             下载核心（API、aria2、Start-FileDownload）
 │   ├── i18n.ps1             本地化（L 函数 + lang.json 加载）
@@ -139,6 +142,10 @@ NekoDown/
 ├── gui-tauri/               Tauri 2 GUI 项目
 │   ├── src/                 前端 (HTML + CSS + JS)
 │   └── src-tauri/           后端 (Rust)
+├── scripts/
+│   ├── bump-version.ps1     一键改版本号 / 发版
+│   └── verify-minisign.py   零依赖离线验签（自检 + 产物验签）
+├── docs/                    英文 README 与更新策略文档
 └── 双击运行.cmd              CLI 启动器
 ```
 
@@ -172,6 +179,8 @@ cargo tauri build        # 出 release .exe + NSIS 安装器
 - `nekodown-gui.exe` — 便携可执行
 - `bundle/nsis/NekoDown_*_x64-setup.exe` — NSIS 安装器
 
+> 本地构建若没有签名私钥，用 `cargo tauri build -c '{"bundle":{"createUpdaterArtifacts":false}}'` 跳过更新签名；产物可正常安装使用，但不能作为自动更新包分发。发版流程见 [RELEASING.md](RELEASING.md)。
+
 ---
 
 ## ❓ 常见问题
@@ -192,6 +201,10 @@ NekoGAL 的 R2 存储有时对单一 IP 限速；脚本已配置浏览器级请�
 
 `v3.0+` 强制 UTF-8。如果旧 Windows 还是乱码，去"区域设置 → 管理 → 更改系统区域设置"勾选"使用 Unicode UTF-8 提供全球语言支持"。
 
+### 提示「需要提取码」/ 提取码错误
+
+分享设置了提取码。直接粘贴完整链接 `https://…/s/<id>/<提取码>` 即可自动携带；只粘贴了 `/s/<id>` 时，CLI 会交互式询问提取码，GUI 会给出明确提示（而不是误报「未找到文件」）。
+
 ### 想下载 NekoGAL 之外的 Cloudreve 网盘？
 
 支持。Parse-ShareLink 自动识别 `https://pan.xxx.com/s/xxxxx` 任何 Cloudreve v4 实例。
@@ -202,6 +215,13 @@ NekoGAL 的 R2 存储有时对单一 IP 限速；脚本已配置浏览器级请�
 
 详见 [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases)。
 
+### v3.5.1 (2026-12-03)
+
+- 🔑 **提取码分享修复**：`/s/<id>/<提取码>` 链接此前提取码被静默丢弃，Cloudreve 返回 40069 后被误报成「未找到文件」。现在三种输入形态（URL / 编码 URI / 裸 ID+码）都正确解析提取码并编入后续每个 API 请求；缺码/错码给出明确提示，CLI 支持交互式补码
+- 🔁 **一键更新回归**：应用内完成检查 → 下载（实时进度条）→ minisign 验签 → NSIS 静默安装 → 自动重启，全程不离开应用；任何失败自动降级打开 Releases 页。验签通过后才落盘执行，空签名/篡改包一律拒绝（fail-closed）
+- 🌐 **更新支持系统代理**：读取 Windows 注册表系统代理（Clash 系统代理模式可用），检查/下载分阶段超时（30s / 600s），慢网下载不再被检查超时误杀
+- 🧊 **UI 冻结修复**：解析分享链接不再阻塞窗口消息循环，长列表/慢网络下界面保持响应
+- 🧰 **离线验签脚本**：新增 `scripts/verify-minisign.py`（零依赖，25 项自检），可离线验证 release 产物签名与密钥配对
 
 ### v3.5.0 (2026-11-30)
 

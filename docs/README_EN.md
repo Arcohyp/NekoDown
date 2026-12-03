@@ -19,6 +19,8 @@ NekoDown provides both a native GUI and a command-line interface for downloading
 - 🚀 **Multi-threaded acceleration**: aria2 multi-connection downloads, 1–16 connections per file, with parallel multi-file downloads in the GUI
 - 📦 **Auto-install aria2**: downloads to `tools/aria2/` automatically on first run — no manual setup
 - 🌍 **Bilingual UI**: auto-detects system language; supports `zh-CN` / `en-US`
+- 🔑 **Password-protected shares**: extraction codes in `/s/<id>/<code>` links are honoured; missing/wrong codes produce a clear prompt instead of a misleading "no files found"
+- 🔁 **One-click in-app update**: check → download with a live progress bar → minisign signature verification → silent NSIS install → auto-restart; any failure falls back to opening the Releases page. Honours the Windows system proxy
 - 🔄 **Resume interrupted downloads**: detects `.aria2` control files and resumes automatically
 - 🛡️ **Safe filenames**: sanitises Windows reserved names and invalid characters (CON/PRN/…)
 - 💾 **Disk-space check**: verifies available space before downloading
@@ -60,6 +62,7 @@ Supported link formats:
 
 ```
 https://pan.nekogal.top/s/xxxxx
+https://pan.nekogal.top/s/xxxxx/yyyy    (share with an extraction code)
 https://pan.nekogal.top/home?path=cloudreve%3A%2F%2Fxxxxx%40share
 https://share.nekogal.top/home?path=cloudreve%3A%2F%2Fxxxxx%40share
 https://pan.xxx.com/s/xxxxx        (any Cloudreve v4 instance)
@@ -128,9 +131,9 @@ The GUI settings panel mirrors this configuration in a graphical form.
 
 ```
 NekoDown/
-├── neko-down.ps1            CLI entry (thin 268-line wrapper, dot-sources lib/*)
+├── neko-down.ps1            CLI entry (thin 306-line wrapper, dot-sources lib/*)
 ├── config.json              Shared configuration
-├── lang.json                Bilingual dictionary (181 keys)
+├── lang.json                Bilingual dictionary (194 keys)
 ├── lib/
 │   ├── core.ps1             Download core (API, aria2, Start-FileDownload)
 │   ├── i18n.ps1             Localisation (L function + lang.json loader)
@@ -139,6 +142,10 @@ NekoDown/
 ├── gui-tauri/               Tauri 2 GUI project
 │   ├── src/                 Frontend (HTML + CSS + JS)
 │   └── src-tauri/           Backend (Rust)
+├── scripts/
+│   ├── bump-version.ps1     One-shot version bump / release
+│   └── verify-minisign.py   Zero-dependency offline signature verifier (selftest + artifact check)
+├── docs/                    English README and update-strategy notes
 └── 双击运行.cmd              CLI launcher
 ```
 
@@ -172,6 +179,8 @@ Build artifacts are in `gui-tauri/src-tauri/target/release/`:
 - `nekodown-gui.exe` — portable executable
 - `bundle/nsis/NekoDown_*_x64-setup.exe` — NSIS installer
 
+> Without the signing key locally, build with `cargo tauri build -c '{"bundle":{"createUpdaterArtifacts":false}}'` to skip updater signing; the artifact installs and runs normally but must not be distributed as an auto-update package. See [RELEASING.md](../RELEASING.md) for the release flow.
+
 ---
 
 ## ❓ FAQ
@@ -192,6 +201,10 @@ Check if WebView2 is installed: `Get-AppxPackage Microsoft.WebView2`. Older Wind
 
 `v3.0+` enforces UTF-8. If older Windows still shows garbled text, go to *Region Settings → Administrative → Change system locale* and check "Use Unicode UTF-8 for worldwide language support".
 
+### It says "extraction code required" / "incorrect code"
+
+The share is password-protected. Paste the full link `https://…/s/<id>/<code>` and the code is carried automatically; if you only paste `/s/<id>`, the CLI prompts for the code interactively and the GUI shows a clear message (instead of a misleading "no files found").
+
 ### Can I download from Cloudreve instances other than NekoGAL?
 
 Yes. `Parse-ShareLink` auto-detects `https://pan.xxx.com/s/xxxxx` for any Cloudreve v4 instance.
@@ -201,6 +214,14 @@ Yes. `Parse-ShareLink` auto-detects `https://pan.xxx.com/s/xxxxx` for any Cloudr
 ## 📝 Changelog
 
 See [GitHub Releases](https://github.com/Arcohyp/NekoDown/releases).
+
+### v3.5.1 (2026-12-03)
+
+- 🔑 **Password-protected share fix**: the extraction code in `/s/<id>/<code>` links was silently dropped, Cloudreve answered 40069, and the UI misreported it as "no files found". All three input forms (URL / percent-encoded URI / bare id+code) now parse the code and embed it in every subsequent API request; missing/wrong codes give a clear prompt, and the CLI asks for the code interactively
+- 🔁 **One-click update returns**: check → download (live progress bar) → minisign verification → silent NSIS install → auto-restart, all inside the app; any failure falls back to opening the Releases page. The installer is verified in memory before it ever touches disk — empty signatures and tampered packages are rejected (fail-closed)
+- 🌐 **System-proxy support for updates**: reads the Windows registry system proxy (works with Clash system-proxy mode); check and download use separate timeouts (30 s / 600 s) so a slow installer download is no longer killed by the metadata-check timeout
+- 🧊 **UI freeze fix**: parsing a share link no longer blocks the window message loop; the UI stays responsive with long lists or slow networks
+- 🧰 **Offline signature verifier**: new `scripts/verify-minisign.py` (zero dependencies, 25 selftests) verifies release artifact signatures and key pairing offline
 
 ### v3.5.0 (2026-11-30)
 
