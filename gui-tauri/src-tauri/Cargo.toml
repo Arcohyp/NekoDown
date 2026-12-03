@@ -23,6 +23,22 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
 parking_lot = "0.12"
+# Already in the tree via tauri; depended on directly for time::sleep, used to
+# let the `installing` progress event reach the webview before install() hands
+# off to NSIS and calls process::exit(0) (see install_update in lib.rs).
+tokio = { version = "1", features = ["time"] }
+# Same crate/version tauri-plugin-updater uses for UpdaterBuilder::proxy(); its
+# own `use url::Url` is private, so we depend on it directly to build a proxy URL.
+url = "2"
+
+# Windows-only: read the system HTTP proxy from the registry so the in-app
+# updater can honour the same proxy the browser uses. reqwest is compiled with
+# default-features = false inside tauri-plugin-updater, so its "system-proxy"
+# feature is OFF and it ignores the Windows Internet Settings proxy — this is
+# what closes that gap. Kept Windows-only and registry-only.
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.59"
+features = ["Win32_Foundation", "Win32_System_Registry"]
 
 [profile.release]
 panic = "abort"

@@ -356,7 +356,23 @@ body, .titlebar, .panel, .footer, .share-info, .modal-card, .exit-card,
   width: 0;
   background: var(--accent);
   border-radius: var(--r-pill);
-  transition: width .3s var(--ease);
+  /* The backend emits progress every ~100ms (lib.rs throttles chunk events to
+     10/s). A longer transition would never reach its target before the next
+     event lands, so the bar would lag behind the real percentage indefinitely
+     and jump when the download finished. 80ms keeps the motion smooth while
+     staying inside the event cadence. */
+  transition: width 80ms linear;
+}
+/* Indeterminate sweep: used when the CDN omits Content-Length, so the
+   backend cannot report a percentage (see applyUpdateProgress in main.js). */
+.update-progress-info.indeterminate .update-progress-fill {
+  width: 35% !important;
+  transition: none;
+  animation: indeterminateSweep 1.1s var(--ease) infinite;
+}
+@keyframes indeterminateSweep {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(300%); }
 }
 .update-status-text {
   font-size: 12px;
@@ -442,7 +458,13 @@ body, .titlebar, .panel, .footer, .share-info, .modal-card, .exit-card,
 }
 
 /* Round icon-only button (theme / settings / open folder). */
-.ico-btn {
+/* Specificity is .btn.ico-btn, NOT .ico-btn: the .btn rule sits further down
+   this file with the same single-class specificity, so a bare .ico-btn lost
+   padding:0 to .btn's padding:8px 16px. That left only ~2px of content box in
+   a 34px button and flex squashed the glyph to 6px wide — the "icon too
+   small" bug, which only affected buttons outside .brand-actions (that rule
+   happens to reset padding with higher specificity). */
+.btn.ico-btn {
   width: 34px;
   height: 34px;
   padding: 0;
@@ -452,6 +474,17 @@ body, .titlebar, .panel, .footer, .share-info, .modal-card, .exit-card,
   justify-content: center;
   border-radius: var(--r-pill);
 }
+/* The glyph must never be squeezed by the flex container, or it renders
+   narrower than the width attribute asks for. */
+.btn.ico-btn svg { flex: none; display: block; }
+
+/* Theme toggle: both the sun and the moon live in the button, and exactly one
+   is rendered at a time — sun in light, moon in dark, same pairing as
+   nekogal.com. display:none (not visibility) keeps the hidden glyph out of the
+   34px flex box so the visible one stays centred. */
+.theme-btn .theme-ico { flex: none; }
+body[data-theme="light"] .theme-ico-moon,
+body[data-theme="dark"] .theme-ico-sun { display: none; }
 .brand-actions .btn {
   width: 32px;
   height: 32px;

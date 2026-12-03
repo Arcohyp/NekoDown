@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 use std::sync::{
     atomic::{AtomicU32, Ordering},
     Arc, OnceLock,
@@ -614,15 +615,470 @@ fn get_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+// ---------------------------------------------------------------------------
+// In-app updater
+//
+// Design notes are in docs/UPDATE_STRATEGY.md. The two facts that shape this
+// code:
+//
+// 1. tauri-plugin-updater 2.10.1 compiles reqwest with default-features = false
+//    and only ["json", "stream"], so reqwest's "system-proxy" feature is OFF.
+//    Its proxy matcher therefore reads environment variables ONLY and ignores
+//    the Windows system proxy. Users on Clash-style system-proxy setups would
+//    fail silently (a timeout, not an error), so we read
+//    HKCU\...\Internet Settings ourselves and pass it to the builder.
+//
+// 2. install_update uses the plugin's own download_and_install, which verifies
+//    the minisign signature in memory BEFORE writing anything to disk. This is
+//    deliberately NOT the pre-v3.4.2 hand-rolled path, which skipped
+//    verification entirely and executed a file from a predictable %TEMP% path.
+// ---------------------------------------------------------------------------
+
+#[cfg(windows)]
+const INTERNET_SETTINGS_SUBKEY: &str =
+    "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+
+/// Read a DWORD from HKCU\<INTERNET_SETTINGS_SUBKEY>.
+#[cfg(windows)]
+fn reg_read_dword(value_name: &str) -> Option<u32> {
+    use windows_sys::core::PCWSTR;
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY_CURRENT_USER, KEY_QUERY_VALUE,
+        KEY_WOW64_64KEY, REG_DWORD,
+    };
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    let subkey = wide(INTERNET_SETTINGS_SUBKEY);
+    let name = wide(value_name);
+    unsafe {
+        let mut hkey = std::ptr::null_mut();
+        // KEY_WOW64_64KEY: a 32-bit build must still see the 64-bit view, where
+        // Windows actually stores these values.
+        if RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr() as PCWSTR,
+            0,
+            KEY_QUERY_VALUE | KEY_WOW64_64KEY,
+            &mut hkey,
+        ) != ERROR_SUCCESS
+        {
+            return None;
+        }
+        let mut kind: u32 = 0;
+        let mut buf = [0u8; 4];
+        let mut len = buf.len() as u32;
+        let status = RegQueryValueExW(
+            hkey,
+            name.as_ptr() as PCWSTR,
+            std::ptr::null(),
+            &mut kind,
+            buf.as_mut_ptr(),
+            &mut len,
+        );
+        RegCloseKey(hkey);
+        if status == ERROR_SUCCESS && kind == REG_DWORD && len == 4 {
+            Some(u32::from_le_bytes(buf))
+        } else {
+            None
+        }
+    }
+}
+
+/// Read a string (REG_SZ / REG_EXPAND_SZ) from HKCU\<INTERNET_SETTINGS_SUBKEY>.
+#[cfg(windows)]
+fn reg_read_string(value_name: &str) -> Option<String> {
+    use windows_sys::core::PCWSTR;
+    use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY_CURRENT_USER, KEY_QUERY_VALUE,
+        KEY_WOW64_64KEY, REG_EXPAND_SZ, REG_SZ,
+    };
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    let subkey = wide(INTERNET_SETTINGS_SUBKEY);
+    let name = wide(value_name);
+    unsafe {
+        let mut hkey = std::ptr::null_mut();
+        if RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr() as PCWSTR,
+            0,
+            KEY_QUERY_VALUE | KEY_WOW64_64KEY,
+            &mut hkey,
+        ) != ERROR_SUCCESS
+        {
+            return None;
+        }
+
+        // First call sizes the buffer; ERROR_MORE_DATA is the expected result.
+        let mut kind: u32 = 0;
+        let mut len: u32 = 0;
+        let status = RegQueryValueExW(
+            hkey,
+            name.as_ptr() as PCWSTR,
+            std::ptr::null(),
+            &mut kind,
+            std::ptr::null_mut(),
+            &mut len,
+        );
+        if status != ERROR_SUCCESS && status != ERROR_MORE_DATA {
+            RegCloseKey(hkey);
+            return None;
+        }
+        if kind != REG_SZ && kind != REG_EXPAND_SZ {
+            RegCloseKey(hkey);
+            return None;
+        }
+        // Guard against a corrupt/huge value.
+        if len == 0 || len > 4096 {
+            RegCloseKey(hkey);
+            return None;
+        }
+
+        let mut buf = vec![0u8; len as usize];
+        let status = RegQueryValueExW(
+            hkey,
+            name.as_ptr() as PCWSTR,
+            std::ptr::null(),
+            &mut kind,
+            buf.as_mut_ptr(),
+            &mut len,
+        );
+        RegCloseKey(hkey);
+        if status != ERROR_SUCCESS {
+            return None;
+        }
+        buf.truncate(len as usize);
+        // REG_SZ is UTF-16LE, usually NUL-terminated but the terminator is not
+        // guaranteed to be counted in len — decode leniently and trim it.
+        let units: Vec<u16> = buf
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        let s = String::from_utf16_lossy(&units);
+        let s = s.trim_matches('\0').trim().to_string();
+        if s.is_empty() {
+            None
+        } else {
+            Some(s)
+        }
+    }
+}
+
+/// The Windows system proxy for HTTPS traffic, if one is enabled.
+///
+/// `ProxyServer` has two shapes: a single `host:port` used for everything, or a
+/// per-scheme list such as `http=...;https=...;ftp=...`. `ProxyOverride` lists
+/// hosts that must bypass the proxy; `<local>` and bare hostnames are honoured
+/// the same way the WinHTTP matcher does it.
+/// Hosts the updater actually talks to. A release asset download starts at
+/// `github.com` and follows a 302 to a `*.githubusercontent.com` CDN host, so
+/// ProxyOverride entries matching either must be honoured.
+const UPDATE_HOSTS: [&str; 5] = [
+    "github.com",
+    "codeload.github.com",
+    "objects.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+];
+
+/// Pick the proxy to use for HTTPS traffic out of a `ProxyServer` value.
+///
+/// Two shapes exist: a bare `host:port` used for all schemes, or a per-scheme
+/// list like `http=1.2.3.4:80;https=1.2.3.5:443;ftp=...`. In the per-scheme
+/// form https wins; http is the fallback.
+fn pick_proxy_server(server: &str) -> Option<String> {
+    let server = server.trim();
+    if server.is_empty() {
+        return None;
+    }
+    if !server.contains('=') {
+        return Some(server.to_string());
+    }
+    let mut fallback: Option<String> = None;
+    for part in server.split(';') {
+        let mut kv = part.trim().splitn(2, '=');
+        let key = kv.next().unwrap_or("").trim().to_ascii_lowercase();
+        let val = kv.next().unwrap_or("").trim().to_string();
+        if val.is_empty() {
+            continue;
+        }
+        match key.as_str() {
+            "https" => return Some(val),
+            "http" => {
+                if fallback.is_none() {
+                    fallback = Some(val);
+                }
+            }
+            _ => {}
+        }
+    }
+    fallback
+}
+
+/// True when `ProxyOverride` says the updater's hosts should bypass the proxy.
+///
+/// Entries are `;`-separated and may carry a leading `*` wildcard (`*.example`)
+/// or be `<local>`, which only means bare hostnames / IPs and never matches a
+/// public host like github.com, so it is ignored here.
+fn override_bypasses_update_hosts(overrides: &str) -> bool {
+    for entry in overrides.split(';') {
+        // Strip the wildcard AND any leading dot it leaves behind: "*.github.com"
+        // must normalise to "github.com", not ".github.com", or neither the
+        // equality test nor the ".<entry>" suffix test can ever match.
+        let e = entry
+            .trim()
+            .trim_start_matches('*')
+            .trim_start_matches('.')
+            .trim()
+            .to_ascii_lowercase();
+        if e.is_empty() || e == "<local>" {
+            continue;
+        }
+        for host in UPDATE_HOSTS {
+            if host == e || host.ends_with(&format!(".{}", e)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(windows)]
+fn windows_system_proxy() -> Option<String> {
+    if reg_read_dword("ProxyEnable").unwrap_or(0) != 1 {
+        return None;
+    }
+    let server = reg_read_string("ProxyServer")?;
+    let candidate = pick_proxy_server(&server)?;
+    if let Some(overrides) = reg_read_string("ProxyOverride") {
+        if override_bypasses_update_hosts(&overrides) {
+            eprintln!("[update] ProxyOverride excludes GitHub hosts; not using system proxy");
+            return None;
+        }
+    }
+    Some(candidate)
+}
+
+#[cfg(not(windows))]
+fn windows_system_proxy() -> Option<String> {
+    None
+}
+
+/// Normalise a bare `host:port` (the common registry form) into a URL that
+/// `reqwest` accepts, then parse it.
+fn parse_proxy_url(raw: &str) -> Option<url::Url> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let with_scheme = if s.contains("://") {
+        s.to_string()
+    } else {
+        format!("http://{}", s)
+    };
+    match url::Url::parse(&with_scheme) {
+        Ok(u) if u.scheme() == "http" || u.scheme() == "https" || u.scheme() == "socks5" => Some(u),
+        _ => None,
+    }
+}
+
+/// True when a proxy is already configured via environment variables.
+///
+/// reqwest always honours these: its `Matcher::from_system()` starts from
+/// `from_env()`, and only the registry-reading half of it is compiled out in
+/// this build. So environment proxies need no help from us.
+fn env_proxy_present() -> bool {
+    ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]
+        .iter()
+        .any(|k| std::env::var(k).map(|v| !v.trim().is_empty()).unwrap_or(false))
+}
+
+/// The proxy the in-app updater should be told to use, if any.
+///
+/// This FILLS A GAP rather than replacing reqwest's behaviour: we only supply a
+/// proxy when the environment has none, because reqwest already reads
+/// `*_PROXY` variables. Calling `.proxy()` sets `auto_sys_proxy = false`
+/// (reqwest client.rs:1408-1410), which would DISCARD that native env handling
+/// along with reqwest's own NO_PROXY support — so we must not call it when the
+/// environment is already configured.
+fn update_proxy_override() -> Option<url::Url> {
+    if env_proxy_present() {
+        return None;
+    }
+    let sys = windows_system_proxy()?;
+    match parse_proxy_url(&sys) {
+        Some(u) => {
+            eprintln!("[update] using Windows system proxy {}", u);
+            Some(u)
+        }
+        None => {
+            eprintln!("[update] ignoring unusable system proxy {:?}", sys);
+            None
+        }
+    }
+}
+
+/// Build an updater that respects the system proxy.
+///
+/// Used by BOTH check_update and install_update: without the proxy, a user on a
+/// system-proxy setup would not even see the update banner, because the check
+/// itself would time out.
+///
+/// `timeout` needs to differ per phase, which is easy to get wrong: the plugin
+/// passes it straight to `reqwest::ClientBuilder::timeout` inside `download()`
+/// (updater.rs:663-682), and reqwest documents that as "a total request
+/// timeout... applied from when the request starts connecting until the
+/// response body has finished" (reqwest 0.13.3 async_impl/client.rs:1429-1435).
+/// So a short timeout that is right for the tiny `latest.json` check would also
+/// cut off a 25 MB installer download on a slow link, mid-stream, every time.
+fn build_updater(app: &AppHandle, timeout: Duration) -> Result<tauri_plugin_updater::Updater, String> {
+    let mut builder = app.updater_builder();
+    if let Some(proxy) = update_proxy_override() {
+        builder = builder.proxy(proxy);
+    }
+    builder = builder.timeout(timeout);
+    builder.build().map_err(|e| e.to_string())
+}
+
+/// Timeout for the metadata check: it fetches a few hundred bytes of JSON, so
+/// fail fast and let the frontend stay quiet.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// Timeout for download+verify+install. Generous on purpose -- this covers
+/// streaming the whole installer. A dropped connection still errors out
+/// promptly via the stream itself; this bound is only a backstop for a
+/// connection that stalls without closing.
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
+
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
-    let updater = app.updater().map_err(|e| e.to_string())?;
+    let updater = build_updater(&app, CHECK_TIMEOUT)?;
     match updater.check().await {
         Ok(Some(update)) => Ok(Some(update.version.clone())),
         Ok(None) => Ok(None),
         Err(e) => Err(e.to_string()),
     }
 }
+
+/// Download, verify and install the pending update, then let NSIS restart us.
+///
+/// Emits `update-progress` with `{phase, received, total}` so the frontend can
+/// drive a progress bar. `phase` is one of:
+/// `downloading` / `verifying` / `installing`.
+///
+/// On success this never returns on Windows: `install_inner` calls
+/// `std::process::exit(0)` (updater.rs:865) right after `ShellExecuteW` hands
+/// off to the installer, which restarts the app via NSIS `/R`. On failure it
+/// returns Err and the frontend MUST fall back to opening the release page —
+/// see docs/UPDATE_STRATEGY.md section 5.
+///
+/// Split into `download()` + `install()` rather than the one-shot
+/// `download_and_install()` for one reason: the one-shot call goes straight from
+/// signature verification into `process::exit(0)`, so the UI would sit on
+/// "verifying" and then vanish. Emitting `installing` between the two gives the
+/// user an accurate last message before the window disappears.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<String, String> {
+    // One updater, one check, then a per-phase timeout override.
+    //
+    // The plugin applies `self.timeout` to BOTH the metadata request
+    // (updater.rs:458-460) and the installer download (updater.rs:670-672),
+    // and reqwest documents it as a total deadline that covers the streamed
+    // body -- so no single value can serve both phases. A 30s timeout would
+    // cut off a 25 MB download mid-stream on a slow link (every time, at the
+    // same point, which is the worst kind of bug to diagnose); a 600s timeout
+    // would make a dead connection hang for ten minutes before the frontend's
+    // browser fallback could fire.
+    //
+    // `Update::timeout` is a *public* field and `download()` reads it off the
+    // struct, so the download timeout can be raised after the check has
+    // already succeeded. That avoids both problems without a second HTTP
+    // request (`configure_client` cannot distinguish the two call sites).
+    let updater = build_updater(&app, CHECK_TIMEOUT)?;
+    let mut update = updater
+        .check()
+        .await
+        .map_err(|e| format!("check failed: {}", e))?
+        .ok_or_else(|| "no update available".to_string())?;
+    update.timeout = Some(INSTALL_TIMEOUT);
+
+    let version = update.version.clone();
+    eprintln!("[update] installing {}", version);
+
+    // Progress accounting. The chunk callback is FnMut + Send, so accumulate
+    // behind a Mutex and throttle emission to ~10/s instead of flooding IPC on
+    // a fast link.
+    let received = std::sync::Arc::new(parking_lot::Mutex::new(0u64));
+    let last_emit = std::sync::Arc::new(parking_lot::Mutex::new(std::time::Instant::now()));
+
+    let app_chunk = app.clone();
+    let received_chunk = received.clone();
+    let last_emit_chunk = last_emit.clone();
+
+    let bytes = update
+        .download(
+            move |chunk_len, content_length| {
+                let mut got = received_chunk.lock();
+                *got += chunk_len as u64;
+                let total_bytes = *got;
+                let mut last = last_emit_chunk.lock();
+                if last.elapsed() >= Duration::from_millis(100) {
+                    *last = std::time::Instant::now();
+                    drop(last);
+                    drop(got);
+                    let _ = app_chunk.emit(
+                        "update-progress",
+                        serde_json::json!({
+                            "phase": "downloading",
+                            "received": total_bytes,
+                            "total": content_length,
+                        }),
+                    );
+                }
+            },
+            {
+                // Fired after the last chunk, before verify_signature runs.
+                let app_done = app.clone();
+                move || {
+                    let _ = app_done.emit(
+                        "update-progress",
+                        serde_json::json!({ "phase": "verifying", "received": 0, "total": 0 }),
+                    );
+                }
+            },
+        )
+        .await
+        .map_err(|e| format!("download failed: {}", e))?;
+
+    // download() has already verified the minisign signature at this point
+    // (updater.rs:712), so the bytes are authentic and install() cannot
+    // introduce anything unverified.
+    let app_install = app.clone();
+    let _ = app_install.emit(
+        "update-progress",
+        serde_json::json!({ "phase": "installing", "received": 0, "total": 0 }),
+    );
+    // Give the webview a moment to actually paint that message. emit() only
+    // queues onto the IPC channel; without this yield the process can exit
+    // before the event is delivered and the user never sees it.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+
+    update
+        .install(bytes)
+        .map_err(|e| format!("install failed: {}", e))?;
+
+    // Reached only on a platform where install does not exit the process. On
+    // Windows install_inner calls process::exit(0) after handing off to NSIS.
+    Ok(version)
+}
+
 
 #[tauri::command]
 fn get_lang_strings(lang: String) -> Result<Value, String> {
@@ -693,6 +1149,7 @@ pub fn run() {
             get_lang_strings,
             get_version,
             check_update,
+            install_update,
             paths_exist,
             minimize_window,
             maximize_window,
@@ -775,4 +1232,109 @@ fn show_window(window: tauri::WebviewWindow) {
 #[tauri::command]
 fn exit_app(app: tauri::AppHandle) {
     app.exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // --- pick_proxy_server -------------------------------------------------
+
+    #[test]
+    fn bare_host_port_is_used_as_is() {
+        assert_eq!(
+            pick_proxy_server("127.0.0.1:7897").as_deref(),
+            Some("127.0.0.1:7897")
+        );
+    }
+
+    #[test]
+    fn per_scheme_prefers_https_over_http() {
+        assert_eq!(
+            pick_proxy_server("http=10.0.0.1:80;https=10.0.0.2:443;ftp=10.0.0.3:21").as_deref(),
+            Some("10.0.0.2:443")
+        );
+    }
+
+    #[test]
+    fn per_scheme_falls_back_to_http_when_no_https() {
+        assert_eq!(
+            pick_proxy_server("http=10.0.0.1:80;ftp=10.0.0.3:21").as_deref(),
+            Some("10.0.0.1:80")
+        );
+    }
+
+    #[test]
+    fn per_scheme_ignores_empty_values_and_spaces() {
+        assert_eq!(
+            pick_proxy_server(" http = 10.0.0.1:80 ; https= ").as_deref(),
+            Some("10.0.0.1:80")
+        );
+    }
+
+    #[test]
+    fn empty_server_yields_none() {
+        assert_eq!(pick_proxy_server(""), None);
+        assert_eq!(pick_proxy_server("   "), None);
+    }
+
+    // --- override_bypasses_update_hosts ------------------------------------
+
+    #[test]
+    fn override_with_local_entry_does_not_bypass_github() {
+        // The real-world value seen on a Clash machine: <local> plus RFC1918
+        // ranges. None of it may suppress the proxy for github.com.
+        let real = "localhost;127.*;192.168.*;10.*;172.16.*;<local>";
+        assert!(!override_bypasses_update_hosts(real));
+    }
+
+    #[test]
+    fn override_naming_github_bypasses() {
+        assert!(override_bypasses_update_hosts("github.com"));
+        assert!(override_bypasses_update_hosts("*.github.com"));
+    }
+
+    #[test]
+    fn override_naming_githubusercontent_bypasses() {
+        assert!(override_bypasses_update_hosts("githubusercontent.com"));
+        assert!(override_bypasses_update_hosts("*.githubusercontent.com"));
+    }
+
+    #[test]
+    fn override_unrelated_host_does_not_bypass() {
+        assert!(!override_bypasses_update_hosts("example.com;*.internal"));
+    }
+
+    #[test]
+    fn override_prefix_lookalike_does_not_bypass() {
+        // "notgithub.com" must not match "github.com" by prefix accident.
+        assert!(!override_bypasses_update_hosts("notgithub.com"));
+        assert!(!override_bypasses_update_hosts("evilexample.com"));
+    }
+
+    // --- parse_proxy_url ----------------------------------------------------
+
+    #[test]
+    fn bare_host_port_becomes_http_url() {
+        let u = parse_proxy_url("127.0.0.1:7897").expect("should parse");
+        assert_eq!(u.scheme(), "http");
+        assert_eq!(u.host_str(), Some("127.0.0.1"));
+        assert_eq!(u.port(), Some(7897));
+    }
+
+    #[test]
+    fn full_urls_keep_their_scheme() {
+        let u = parse_proxy_url("http://127.0.0.1:7890").expect("http");
+        assert_eq!(u.scheme(), "http");
+        let u = parse_proxy_url("socks5://127.0.0.1:1080").expect("socks5");
+        assert_eq!(u.scheme(), "socks5");
+    }
+
+    #[test]
+    fn junk_is_rejected() {
+        assert!(parse_proxy_url("").is_none());
+        assert!(parse_proxy_url("   ").is_none());
+        assert!(parse_proxy_url("not a url at all").is_none());
+        assert!(parse_proxy_url("file:///etc/passwd").is_none());
+    }
 }

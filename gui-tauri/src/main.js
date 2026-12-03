@@ -578,24 +578,107 @@ function exitModal() {
 }
 
 /* ===== Update Notifier ===== */
+
+// Release page used as the manual-download fallback whenever the in-app
+// updater fails (see docs/UPDATE_STRATEGY.md section 5: the fallback must be
+// unconditional, otherwise a blocked CDN turns "update" into "nothing").
+const UPDATE_RELEASE_URL = "https://github.com/Arcohyp/NekoDown/releases/latest";
+
+function openUpdatePage() {
+  const opener = window.__TAURI__?.opener;
+  if (opener?.openUrl) opener.openUrl(UPDATE_RELEASE_URL);
+  else window.open(UPDATE_RELEASE_URL, "_blank");
+}
+
+// Drives the banner progress bar from `update-progress` events emitted by the
+// Rust install_update command ({phase, received, total}, ~10/s).
+let updateProgressUnlisten = null;
+
+function setUpdateStatus(text) {
+  $("update-status-text").textContent = text;
+}
+
+function applyUpdateProgress(p) {
+  const fill = $("update-progress-fill");
+  const prog = $("update-progress");
+  if (p.phase === "downloading") {
+    if (p.total > 0) {
+      const pct = Math.min(100, Math.round((p.received / p.total) * 100));
+      fill.style.width = pct + "%";
+      prog.classList.remove("indeterminate");
+      prog.setAttribute("aria-valuenow", String(pct));
+      setUpdateStatus(t("update_downloading_pct", fmtSize(p.received), fmtSize(p.total)));
+    } else {
+      // No Content-Length (some CDNs strip it): sweep animation instead.
+      prog.classList.add("indeterminate");
+      setUpdateStatus(t("update_downloading"));
+    }
+  } else if (p.phase === "verifying") {
+    fill.style.width = "100%";
+    prog.classList.remove("indeterminate");
+    prog.setAttribute("aria-valuenow", "100");
+    setUpdateStatus(t("update_verifying"));
+  } else if (p.phase === "installing") {
+    setUpdateStatus(t("update_installing"));
+  }
+}
+
+function resetUpdateBanner() {
+  const prog = $("update-progress");
+  prog.classList.add("hidden");
+  prog.classList.remove("indeterminate");
+  $("update-progress-fill").style.width = "0";
+  $("update-actions").classList.remove("hidden");
+  $("update-now-btn").disabled = false;
+  $("update-later-btn").disabled = false;
+}
+
+async function startUpdateInstall() {
+  const nowBtn = $("update-now-btn");
+  if (nowBtn.disabled) return; // guard against double-click / re-entry
+
+  $("update-actions").classList.add("hidden");
+  const prog = $("update-progress");
+  prog.classList.remove("hidden");
+  $("update-progress-fill").style.width = "0";
+  prog.classList.remove("indeterminate");
+  setUpdateStatus(t("update_checking"));
+  nowBtn.disabled = true;
+  $("update-later-btn").disabled = true;
+
+  // Everything below shares one try: if listen() itself rejected, the button
+  // would otherwise stay enabled while doing nothing -- worse than showing the
+  // fallback, because the user would just keep clicking a dead button.
+  try {
+    // Subscribe before invoking: the first "downloading" chunk can arrive
+    // within milliseconds of the command starting.
+    if (updateProgressUnlisten) { updateProgressUnlisten(); updateProgressUnlisten = null; }
+    updateProgressUnlisten = await listen("update-progress", (e) => applyUpdateProgress(e.payload));
+
+    await invoke("install_update");
+    // On Windows install_update never resolves: the installer hands off to
+    // NSIS with /R and the backend calls process::exit(0). If we DO get here
+    // (non-Windows, or a future backend change), treat it as success.
+    setUpdateStatus(t("update_installing"));
+  } catch (e) {
+    console.error("install_update failed", e);
+    if (updateProgressUnlisten) { updateProgressUnlisten(); updateProgressUnlisten = null; }
+    // Unconditional fallback: open the release page in the browser, then
+    // restore the banner so the user can retry or dismiss.
+    setUpdateStatus(t("update_failed_fallback"));
+    setStatus("update_failed", "error", String(e));
+    try { openUpdatePage(); } catch (_) { /* last resort already logged */ }
+    setTimeout(resetUpdateBanner, 4000);
+  }
+}
+
 async function checkForUpdate() {
   try {
     const latest = await invoke("check_update");
     if (latest) {
-      const banner = $("update-banner");
-      const versionSpan = $("update-version");
-      versionSpan.textContent = latest;
-      banner.classList.remove("hidden");
-
-      $("update-now-btn").onclick = () => {
-        const url = "https://github.com/Arcohyp/NekoDown/releases/latest";
-        const opener = window.__TAURI__?.opener;
-        if (opener?.openUrl) {
-          opener.openUrl(url);
-        } else {
-          window.open(url, "_blank");
-        }
-      };
+      $("update-version").textContent = latest;
+      $("update-banner").classList.remove("hidden");
+      $("update-now-btn").onclick = startUpdateInstall;
       $("update-later-btn").onclick = () => {
         $("update-banner").classList.add("hidden");
       };
@@ -657,7 +740,24 @@ async function onParse() {
   try {
     const result = await invoke("parse_share", { link });
     if (!result.ok) {
-      setStatusRaw(t("parse_failed") + (result.error || t("unknown")), "error");
+      // Map the backend's error codes to translated, actionable messages.
+      // Previously the raw code (e.g. "no_files_found") was concatenated
+      // straight into the status bar, which both looked like a bug string and,
+      // worse, collapsed "share needs an extraction code" into "no files
+      // found" — the exact confusion behind the QQyu6 report.
+      const code = result.error || "";
+      const msgKey = {
+        share_password_required:   "err_share_password_required",
+        share_password_incorrect:  "err_share_password_incorrect",
+        invalid_link:              "err_invalid_link",
+        no_link:                   "err_no_link",
+        no_files_found:            "no_files",
+      }[code];
+      if (msgKey) {
+        setStatusRaw(t(msgKey), "error");
+      } else {
+        setStatusRaw(t("parse_failed") + (code || t("unknown")), "error");
+      }
       return;
     }
 
