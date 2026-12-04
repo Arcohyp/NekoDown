@@ -1,0 +1,26 @@
+# Automated dependency updates.
+# PRs go to main; group minor/patch bumps to keep the PR list short.
+
+version: 2
+updates:
+  # Rust dependencies for the Tauri GUI backend
+  - package-ecosystem: "cargo"
+    directory: "gui-tauri/src-tauri"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # GitHub Actions used by the workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        update-types:
+          - "minor"
+          - "patch"
