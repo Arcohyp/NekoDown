@@ -37,7 +37,7 @@ url = "2"
 # feature is OFF and it ignores the Windows Internet Settings proxy — this is
 # what closes that gap. Kept Windows-only and registry-only.
 [target.'cfg(windows)'.dependencies.windows-sys]
-version = "0.61"
+version = "0.101"
 features = ["Win32_Foundation", "Win32_System_Registry"]
 
 [profile.release]
